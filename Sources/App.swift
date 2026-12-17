@@ -1,0 +1,422 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+let pine = Color(red: 0.05, green: 0.43, blue: 0.36)
+let ink = Color(red: 0.10, green: 0.17, blue: 0.20)
+let sub = Color(red: 0.37, green: 0.43, blue: 0.45)
+let mist = Color(red: 0.955, green: 0.968, blue: 0.968)
+let blue = Color(red: 0.24, green: 0.35, blue: 0.76)
+
+#if !TESTING
+@main struct TranscribeBar: App {
+    @State private var s = Store()
+    var body: some Scene {
+        Window("TranscribeBar", id: "main") {
+            Main(s: s).frame(minWidth: 1030,minHeight: 660)
+                .foregroundStyle(ink).tint(pine).preferredColorScheme(.light)
+                .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
+                .onDisappear { if s.mini != nil { return }; if s.preparing { s.cancelStartup() } else if s.busy { Task { await s.stop() } } }
+        }.windowStyle(.hiddenTitleBar).defaultSize(width: 1220, height: 785)
+    }
+}
+
+#endif
+
+struct Solid: ButtonStyle {
+    var color = pine
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).padding(.horizontal,14).frame(height: 38)
+            .foregroundStyle(.white).background(color.opacity(configuration.isPressed ? 0.7 : 1),in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+struct Main: View {
+    @Bindable var s: Store
+    @State var search = ""
+    @State var setup = false
+    @State var remove = false
+    @State var copied = false
+    @State var name = ""
+    @State var note = ""
+    @State var question = ""
+    @State var editing: Line?
+    @State var carry = Set<UUID>()
+    @State var file: URL?
+    @State var origin: Line?
+    @State var follow = true
+    var body: some View {
+        HStack(spacing: 0) {
+            sidebar.frame(width: 222).background(mist)
+            Divider()
+            VStack(spacing: 0) {
+                header
+                Divider()
+                HStack(spacing: 0) {
+                    timeline.frame(maxWidth: .infinity)
+                    Divider()
+                    canvas.frame(minWidth: 330,idealWidth: 370,maxWidth: 400)
+                }
+            }.background(.white)
+        }
+        .background(WindowReader(s: s))
+        .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
+        .sheet(isPresented: $setup) { settings }
+        .sheet(item: $origin) { item in
+            VStack(alignment: .leading, spacing: 16) {
+                Text("引き継ぎ元の発言").font(.title2.bold())
+                ScrollView {
+                    Text(s.context(item)).textSelection(.enabled).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(width: 430, height: 300)
+                Button("閉じる") { origin = nil }.keyboardShortcut(.cancelAction)
+            }.padding(24)
+        }
+        .sheet(item: $editing) { line in
+            Editor(line: line) { updated in
+                if let j = s.current.lines.firstIndex(where: { $0.id == updated.id }) {
+                    s.meetings[s.index].lines[j] = updated
+                    if updated.text != line.text { s.meetings[s.index].summary = ""; s.summarize() }
+                }
+                editing = nil
+            }
+        }
+        .alert("会議を削除しますか？",isPresented: $remove) {
+            Button("キャンセル", role: .cancel) {}
+            Button("削除",role: .destructive) { s.remove() }
+        }
+        .alert("TranscribeBar",isPresented: Binding(get: { !s.error.isEmpty },set: { if !$0 { s.error = "" } })) {
+            Button("閉じる") { s.error = "" }
+        } message: { Text(s.error) }
+        .onChange(of: s.selected) { note = ""; question = ""; follow = true }
+    }
+    var sidebar: some View {
+        VStack(alignment: .leading,spacing: 20) {
+            HStack(spacing: 9) {
+                Image(systemName: "waveform").font(.system(size: 20,weight: .bold)).foregroundStyle(.white).frame(width: 34,height: 34).background(pine,in: RoundedRectangle(cornerRadius: 11))
+                Text("TranscribeBar").font(.system(size: 21,weight: .bold,design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
+            }.padding(.top,34)
+            if s.phase == "収録中" {
+                Button { Task { await s.stop() } } label: { Label("収録を終了",systemImage: "stop.fill").frame(maxWidth: .infinity) }.buttonStyle(Solid(color: .red))
+            } else if s.busy {
+                HStack { ProgressView().controlSize(.small); Text(s.phase) }
+                if s.preparing { Button("開始を取り消す") { s.cancelStartup() } }
+                if s.importing { Button("ここまでで中断") { s.cancelImport() } }
+            } else {
+                Button { name = ""; file = nil; carry = []; setup = true } label: { Label("新しい会議",systemImage: "plus").frame(maxWidth: .infinity) }.buttonStyle(Solid()).keyboardShortcut("n")
+                Button {
+                    let picker = NSOpenPanel()
+                    picker.allowedContentTypes = [.audio]
+                    picker.allowsMultipleSelection = false
+                    if picker.runModal() == .OK, let url = picker.url {
+                        file = url
+                        name = url.deletingPathExtension().lastPathComponent
+                        carry = []
+                        setup = true
+                    }
+                } label: {
+                    Label("録音を読み込む",systemImage: "waveform.badge.plus").frame(maxWidth: .infinity)
+                }.buttonStyle(.plain).foregroundStyle(pine)
+            }
+            if !s.busy || s.live {
+                Button { s.compact() } label: {
+                    Label("ミニ操作パネル",systemImage: "rectangle.compress.vertical").frame(maxWidth: .infinity)
+                }.keyboardShortcut("m",modifiers:[.command,.shift]).controlSize(.large)
+            }
+            if s.live { Meters(s: s) }
+            HStack {
+                Image(systemName: "magnifyingglass")
+                TextField("会議・発言を検索",text: $search).textFieldStyle(.plain)
+                if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain) }
+            }.foregroundStyle(sub).padding(10).background(.white,in: RoundedRectangle(cornerRadius: 9))
+            if s.translating > 0 { Text("翻訳中・残り \(s.translating) 件").foregroundStyle(pine) }
+            Text("会議履歴").font(.caption.bold()).foregroundStyle(sub)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(s.meetings.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.transcript.localizedCaseInsensitiveContains(search) }) { m in
+                        Button { s.select(m.id) } label: {
+                            VStack(alignment: .leading,spacing: 6) {
+                                Text(m.title).fontWeight(.medium).lineLimit(1)
+                                Text(m.demo ? "サンプル" : m.date.formatted()).font(.caption).foregroundStyle(sub)
+                            }.padding(11).frame(maxWidth: .infinity,alignment: .leading)
+                                .background(m.id == s.selected ? pine.opacity(0.10) : .clear,in: RoundedRectangle(cornerRadius: 9))
+                        }.buttonStyle(.plain).disabled(s.busy)
+                    }
+                }
+            }
+            Divider()
+            Label("このMacに保存",systemImage: "lock.fill").font(.callout).foregroundStyle(sub).padding(.bottom,20)
+        }.padding(.horizontal,16)
+    }
+    var header: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    if s.current.demo { Text("サンプル").foregroundStyle(pine).bold() }
+                    if s.busy { Text(s.phase).foregroundStyle(.red).bold() }
+                    if s.phase == "収録中" { Text(s.started,style: .timer).monospacedDigit().fixedSize() }
+                    else { Text(s.current.date.formatted()).foregroundStyle(sub) }
+                }.font(.callout)
+                TextField("会議名",text: $s.meetings[s.index].title).font(.system(size: 23,weight: .bold)).textFieldStyle(.plain)
+            }
+            if s.live || s.current.demo || s.importing || s.panel != nil {
+                Button { s.overlay() } label: { Label(s.panel != nil ? "字幕を閉じる" : (s.current.demo ? "字幕プレビュー" : "字幕"),systemImage: "captions.bubble") }.help("共有画面に映る場合があります")
+            }
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(s.current.markdown,forType: .string)
+                copied = true
+                Task { try? await Task.sleep(for: .seconds(1.6)); copied = false }
+            } label: { Label(copied ? "コピー済み" : "Markdown コピー",systemImage: copied ? "checkmark" : "doc.on.doc") }.controlSize(.large)
+            Menu {
+                ForEach(Output.allCases,id: \.self) { type in
+                    Button(type.rawValue + "…") { export(type) }
+                }
+                Divider()
+                Button("AI用の依頼文と原文をコピー") { export(.ai, copy: true) }
+            } label: { Label("書き出す",systemImage: "square.and.arrow.down") }.fixedSize().controlSize(.large)
+            Menu {
+                ShareLink(item: s.current.markdown) { Text("共有…") }
+                Divider()
+                Button("会議を削除",role: .destructive) { remove = true }.disabled(s.busy)
+            } label: { Image(systemName: "ellipsis.circle").font(.title2) }.menuStyle(.borderlessButton).fixedSize()
+        }.padding(.horizontal,26).padding(.vertical,22)
+    }
+    func export(_ type: Output, copy: Bool = false) {
+        do {
+            let content = try s.current.output(type)
+            if copy {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(content, forType: .string)
+                copied = true
+                Task { try? await Task.sleep(for:.seconds(1.6)); copied = false }
+                return
+            }
+            let save = NSSavePanel()
+            save.nameFieldStringValue = s.current.filename(type)
+            save.message = type == .ai ? "要約依頼と確定した発言のみ。外部AIへの送信は行いません。" : "現在の確定済みの内容を保存します。"
+            if save.runModal() == .OK, let url = save.url {
+                try content.write(to:url,atomically:true,encoding:.utf8)
+            }
+        } catch { s.error = error.localizedDescription }
+    }
+    var timeline: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("文字起こし",systemImage: "text.alignleft").font(.title3.bold())
+                Spacer()
+                if s.busy { Toggle("自動追従",isOn: $follow).toggleStyle(.switch).controlSize(.small) }
+                else { Text("\(s.current.lines.count) 件").foregroundStyle(sub) }
+            }.padding(22)
+            ScrollViewReader { reader in
+                ScrollView {
+                    LazyVStack(alignment: .leading,spacing: 6) {
+                        ForEach(s.current.lines) { l in
+                            row(l).id(l.id)
+                        }
+                        ForEach(s.draft.keys.sorted(),id: \.self) { key in
+                            Text(key + "　" + (s.draft[key] ?? "")).foregroundStyle(sub).padding()
+                        }
+                        if s.current.lines.isEmpty && s.draft.isEmpty {
+                            Text(s.busy ? "音声を待っています…" : "ここに発言やメモが表示されます").foregroundStyle(sub).padding()
+                        }
+                        Color.clear.frame(height: 1).id("end")
+                    }.padding(.horizontal,12)
+                }
+                .onChange(of: s.focus) {
+                    if let id = s.focus { follow = false; withAnimation { reader.scrollTo(id, anchor: .center) } }
+                }
+                .onChange(of: s.caption) { if follow { reader.scrollTo("end") } }
+                .onChange(of: follow) { if follow { s.focus = nil; reader.scrollTo("end") } }
+                .onChange(of: s.selected) { if let first = s.current.lines.first { reader.scrollTo(first.id,anchor: .top) } }
+            }
+            HStack {
+                Image(systemName: "square.and.pencil").foregroundStyle(sub)
+                TextField("メモを追加",text: $note).textFieldStyle(.plain).onSubmit(addNote)
+                Button(action: addNote) { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(pine) }.buttonStyle(.plain)
+            }.padding(13).background(mist,in: RoundedRectangle(cornerRadius: 12)).padding(20)
+        }
+    }
+    func addNote() {
+        guard !note.isEmpty else { return }
+        let t = s.phase == "収録中" ? Date().timeIntervalSince(s.started) : (s.current.lines.last?.seconds ?? 0)
+        let l = Line(source: "メモ",seconds: t,text: note,kind: Kind.detect(note) ?? .note)
+        s.meetings[s.index].lines.append(l)
+        note = ""
+        s.focus = l.id
+    }
+    func row(_ l: Line) -> some View {
+        let c = l.source == "PC音声" ? blue : pine
+        return HStack(alignment: .top,spacing: 12) {
+            Image(systemName: l.source == "PC音声" ? "speaker.wave.2.fill" : (l.source == "マイク" ? "mic.fill" : "pencil")).foregroundStyle(c).frame(width: 30,height: 30).background(c.opacity(0.1),in: Circle())
+            VStack(alignment: .leading,spacing: 7) {
+                HStack {
+                    Text(l.source).fontWeight(.semibold).foregroundStyle(c)
+                    Text(stamp(l.seconds)).monospacedDigit().font(.caption).foregroundStyle(sub)
+                    Spacer()
+                    Menu {
+                        ForEach(Kind.allCases,id: \.self) { k in
+                            Button(k.rawValue) { setKind(l,k) }
+                        }
+                        Button("分類を外す") { setKind(l,nil) }
+                        Button("発言を編集") { editing = l }
+                    } label: { Image(systemName: l.kind?.icon ?? "ellipsis").foregroundStyle(l.kind == nil ? sub : pine) }.menuStyle(.borderlessButton).fixedSize()
+                }
+                if l.origin != nil {
+                    Button("引き継ぎ元の発言を見る") { origin = l }.buttonStyle(.link)
+                }
+                Text(l.text).font(.system(size: 14)).lineSpacing(5).textSelection(.enabled)
+                if !l.translation.isEmpty { Text(l.translation).foregroundStyle(pine).textSelection(.enabled) }
+            }
+        }.padding(12).background(s.focus == l.id ? Color.yellow.opacity(0.18) : .clear,in: RoundedRectangle(cornerRadius: 12))
+    }
+    func setKind(_ l: Line,_ k: Kind?) {
+        if let j = s.current.lines.firstIndex(where: { $0.id == l.id }) {
+            s.meetings[s.index].lines[j].kind = k
+        }
+    }
+    var canvas: some View {
+        VStack(spacing: 0) {
+            Picker("",selection: $s.tab) {
+                Label("議事録",systemImage: "doc.text").tag(0)
+                Label("AI チャット",systemImage: "sparkles").tag(1)
+            }.labelsHidden().pickerStyle(.segmented).controlSize(.large).padding(18)
+            if s.tab == 0 {
+                ScrollView {
+                    VStack(alignment: .leading,spacing: 22) {
+                        VStack(alignment: .leading,spacing: 10) {
+                            HStack {
+                                Label("会議の要点",systemImage: "sparkles").bold().foregroundStyle(pine)
+                                Spacer()
+                                if s.summarizing { ProgressView().controlSize(.small).help("要約を更新しています") }
+                                else if s.aiAvailable { Button { s.summarize(refresh: true) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("要約を更新") }
+                            }
+                            Text(s.current.summary.isEmpty ? (s.aiAvailable ? "発言6件ごとと終了時に要約します。" : "AI要約には Apple Intelligence が必要です。下の分類はキーワードによる候補です。") : s.current.summary).lineSpacing(5).textSelection(.enabled)
+                        }.padding(16).background(pine.opacity(0.075),in: RoundedRectangle(cornerRadius: 13))
+                        ForEach(Kind.allCases,id: \.self) { k in group(k) }
+                        Text("自動分類は候補です。発言の右上から変更できます。").font(.caption).foregroundStyle(sub)
+                    }.padding(.horizontal,20).padding(.bottom,20)
+                }
+            } else { chat }
+        }.background(mist.opacity(0.48))
+    }
+    @ViewBuilder func group(_ k: Kind) -> some View {
+        let items = s.current.lines.filter { $0.kind == k }
+        let color = k == .question ? Color.orange : (k == .task ? blue : pine)
+        if k != .note || !items.isEmpty {
+            VStack(alignment: .leading,spacing: 10) {
+                HStack {
+                    Image(systemName: k.icon).foregroundStyle(color)
+                    Text(k.rawValue).font(.headline)
+                    Text(String(items.count)).foregroundStyle(sub).font(.caption)
+                }
+                if items.isEmpty { Text("まだありません").foregroundStyle(sub).font(.callout) }
+                ForEach(items) { l in
+                    HStack(alignment: .top,spacing: 9) {
+                        if k == .task {
+                            Button {
+                                if let j = s.current.lines.firstIndex(where: { $0.id == l.id }) { s.meetings[s.index].lines[j].done.toggle() }
+                            } label: { Image(systemName: l.done ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(blue) }.buttonStyle(.plain)
+                        }
+                        Button {
+                            if s.focus == l.id { s.focus = nil; Task { @MainActor in s.focus = l.id } }
+                            else { s.focus = l.id }
+                        } label: {
+                            VStack(alignment: .leading,spacing: 9) {
+                                Text(l.text).lineSpacing(4).strikethrough(l.done && k == .task).multilineTextAlignment(.leading)
+                                Label(l.label,systemImage: "arrow.up.left").font(.caption).foregroundStyle(sub)
+                            }.frame(maxWidth: .infinity,alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain).help("元の発言に移動")
+                    }.padding(13).background(.white,in: RoundedRectangle(cornerRadius: 11)).overlay(RoundedRectangle(cornerRadius: 11).stroke(ink.opacity(0.08)))
+                }
+            }
+        }
+    }
+    var chat: some View {
+        VStack(alignment: .leading,spacing: 12) {
+            Text(s.aiAvailable ? "この会議の要約と直近の発言を参照します。" : "システム設定で Apple Intelligence を有効にしてください。").foregroundStyle(sub)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(alignment: .leading) {
+                        ForEach(s.current.chat.indices,id: \.self) { i in
+                            Text(s.current.chat[i]).textSelection(.enabled).padding(12).background(.white,in: RoundedRectangle(cornerRadius: 12)).id(i)
+                        }
+                        if s.aiBusy { ProgressView().controlSize(.small) }
+                    }.frame(maxWidth: .infinity,alignment: .leading)
+                }.onChange(of: s.current.chat.count) { reader.scrollTo(s.current.chat.count-1) }
+            }
+            Button("次に確認すべきことは？") { s.ask("次に確認すべきことは？") }
+            Button("次の発言を提案") { s.ask("次の発言を一文で提案してください") }
+            HStack {
+                TextField("この会議について質問",text: $question).onSubmit(send)
+                Button(action: send) { Image(systemName: "arrow.up") }
+            }.controlSize(.large)
+        }.disabled(!s.aiAvailable || s.aiBusy).padding(18)
+    }
+    func send() { s.ask(question); question = "" }
+    var settings: some View {
+        VStack(alignment: .leading,spacing: 18) {
+            Text(file == nil ? "新しい会議" : "録音を文字起こし").font(.title.bold())
+            if let file { Label(file.lastPathComponent,systemImage: "waveform").lineLimit(1) }
+            TextField("会議名（任意）",text: $name).controlSize(.large)
+            if file == nil { Picker("音声",selection: $s.mode) {
+                Text("対面・マイク").tag(0)
+                Text("マイク ＋ PC音声").tag(1)
+                Text("PC音声のみ").tag(2)
+            }.pickerStyle(.segmented) }
+            HStack {
+                Picker("発話",selection: $s.language) {
+                    ForEach(languages.keys.sorted(),id: \.self) { key in Text(languages[key]!).tag(key) }
+                }
+                Picker("翻訳",selection: $s.target) {
+                    Text("なし").tag("")
+                    ForEach(languages.keys.sorted(),id: \.self) { key in Text(languages[key]!).tag(key) }
+                }
+            }
+            if file == nil { Toggle("開始と同時に半透明の字幕を表示",isOn: $s.showCaptions) }
+            if !s.current.demo && !s.current.open.isEmpty {
+                Text("「\(s.current.title)」から引き継ぐ宿題").font(.headline).lineLimit(1)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(s.current.open) { item in
+                            Toggle(item.text,isOn: Binding(get: { carry.contains(item.id) }, set: { flag in
+                                if flag { carry.insert(item.id) } else { carry.remove(item.id) }
+                            }))
+                        }
+                    }.frame(maxWidth: .infinity,alignment: .leading)
+                }.frame(maxHeight: 96)
+            }
+            Divider()
+            Label("文字起こしはこのMacで処理します", systemImage: "lock.fill").foregroundStyle(pine).bold()
+            Text("参加者の同意を得て利用してください。アプリは音声を保存しません。初回は認識モデルを取得します。翻訳には両言語のダウンロードが必要です。").lineSpacing(4)
+            if file == nil {
+                if s.mode != 0 { Text("PC音声にはYouTubeや通知など、このMacの再生音が含まれます。画面とシステムオーディオの収録権限が必要です。").foregroundStyle(.orange) }
+                Text("画面共有やスクリーンショットには字幕が映る場合があります。").foregroundStyle(sub)
+            }
+            HStack {
+                Spacer()
+                Button("キャンセル") { setup = false }.keyboardShortcut(.cancelAction)
+                Button(file == nil ? "収録を開始" : "文字起こしを開始") {
+                    let items = s.current.carryForward(carry)
+                    setup = false
+                    search = ""
+                    Task { await s.start(name, file: file, items: items) }
+                }.buttonStyle(Solid()).keyboardShortcut(.defaultAction)
+            }
+        }.frame(width: 445).padding(28)
+    }
+}
+
+struct Editor: View {
+    @State var line: Line
+    var save: (Line) -> Void
+    @Environment(\.dismiss) var dismiss
+    var body: some View {
+        VStack {
+            TextEditor(text: $line.text).frame(width: 390,height: 140)
+            HStack {
+                Spacer()
+                Button("キャンセル") { dismiss() }
+                Button("保存") { line.translation = ""; save(line) }.disabled(line.text.isEmpty)
+            }
+        }.padding()
+    }
+}

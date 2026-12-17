@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.jotbaton.desktop</string>
+<key>CFBundleExecutable</key><string>TranscribeBar</string>
+<key>CFBundleName</key><string>TranscribeBar</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.3</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>NSMicrophoneUsageDescription</key><string>自分の発言や対面会議をこのMacで文字起こしします。</string>
+<key>NSAudioCaptureUsageDescription</key><string>会議の再生音声をこのMacで文字起こしします。</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>会議の字幕を作成します。</string>
+</dict></plist>
