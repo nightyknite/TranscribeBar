@@ -9,18 +9,36 @@ let blue = Color(red: 0.24, green: 0.35, blue: 0.76)
 
 #if !TESTING
 @main struct TranscribeBar: App {
-    @State private var s = Store()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private var s: Store { delegate.store }
     var body: some Scene {
         Window("TranscribeBar", id: "main") {
             Main(s: s).frame(minWidth: 1030,minHeight: 660)
                 .foregroundStyle(ink).tint(pine).preferredColorScheme(.light)
                 .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
-                .onDisappear { if s.mini != nil { return }; if s.preparing { s.cancelStartup() } else if s.busy { Task { await s.stop() } } }
         }.windowStyle(.hiddenTitleBar).defaultSize(width: 1220, height: 785)
+        MenuBarExtra {
+            BarMenu(s: s)
+        } label: {
+            if s.recording {
+                Label(s.phase, systemImage: s.live ? "record.circle.fill" : "pause.circle.fill")
+                    .labelStyle(.titleAndIcon)
+            } else {
+                Image(systemName: s.error.isEmpty && s.saveFailure.isEmpty ? "waveform" : "exclamationmark.triangle")
+                    .accessibilityLabel("TranscribeBar")
+            }
+        }
     }
 }
 
 #endif
+
+// Build Markdown on demand, not for every partial caption or meter update.
+extension Meeting: Transferable {
+    static var transferRepresentation: some TransferRepresentation {
+        ProxyRepresentation(exporting: { (meeting: Meeting) in meeting.markdown })
+    }
+}
 
 struct Solid: ButtonStyle {
     var color = pine
@@ -33,7 +51,6 @@ struct Solid: ButtonStyle {
 struct Main: View {
     @Bindable var s: Store
     @State var search = ""
-    @State var setup = false
     @State var remove = false
     @State var copied = false
     @State var name = ""
@@ -50,6 +67,20 @@ struct Main: View {
             Divider()
             VStack(spacing: 0) {
                 header
+                if !s.saveFailure.isEmpty {
+                    HStack {
+                        Label(s.saveFailure,systemImage:"exclamationmark.triangle.fill")
+                        Spacer()
+                        if s.storageAvailable { Button("再試行") { s.retrySave() } }
+                    }.padding().background(Color.orange.opacity(0.15))
+                }
+                if s.recovered.contains(s.selected) {
+                    HStack {
+                        Label("中断された会議を復元しました。保存済みの内容を確認してください。",systemImage:"clock.arrow.circlepath")
+                        Spacer()
+                        Button("確認済み") { s.acknowledge(s.selected) }
+                    }.padding().background(mist)
+                }
                 Divider()
                 HStack(spacing: 0) {
                     timeline.frame(maxWidth: .infinity)
@@ -60,7 +91,7 @@ struct Main: View {
         }
         .background(WindowReader(s: s))
         .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
-        .sheet(isPresented: $setup) { settings }
+        .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
         .sheet(item: $origin) { item in
             VStack(alignment: .leading, spacing: 16) {
                 Text("引き継ぎ元の発言").font(.title2.bold())
@@ -72,9 +103,8 @@ struct Main: View {
         }
         .sheet(item: $editing) { line in
             Editor(line: line) { updated in
-                if let j = s.current.lines.firstIndex(where: { $0.id == updated.id }) {
-                    s.meetings[s.index].lines[j] = updated
-                    if updated.text != line.text { s.meetings[s.index].summary = ""; s.summarize() }
+                s.changeLine(updated.id) { item in
+                    if item.text != updated.text { item.text = updated.text; item.translation = "" }
                 }
                 editing = nil
             }
@@ -94,14 +124,20 @@ struct Main: View {
                 Image(systemName: "waveform").font(.system(size: 20,weight: .bold)).foregroundStyle(.white).frame(width: 34,height: 34).background(pine,in: RoundedRectangle(cornerRadius: 11))
                 Text("TranscribeBar").font(.system(size: 21,weight: .bold,design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
             }.padding(.top,34)
-            if s.phase == "収録中" {
-                Button { Task { await s.stop() } } label: { Label("収録を終了",systemImage: "stop.fill").frame(maxWidth: .infinity) }.buttonStyle(Solid(color: .red))
+            if s.recording {
+                HStack {
+                    Button { Task { await s.togglePause() } } label: {
+                        Label(s.paused ? "再開" : "一時停止", systemImage: s.paused ? "play.fill" : "pause.fill")
+                            .frame(maxWidth:.infinity)
+                    }.buttonStyle(Solid())
+                    Button { Task { await s.stop() } } label: { Label("終了",systemImage: "stop.fill") }.buttonStyle(Solid(color: .red))
+                }
             } else if s.busy {
                 HStack { ProgressView().controlSize(.small); Text(s.phase) }
                 if s.preparing { Button("開始を取り消す") { s.cancelStartup() } }
                 if s.importing { Button("ここまでで中断") { s.cancelImport() } }
             } else {
-                Button { name = ""; file = nil; carry = []; setup = true } label: { Label("新しい会議",systemImage: "plus").frame(maxWidth: .infinity) }.buttonStyle(Solid()).keyboardShortcut("n")
+                Button { name = ""; file = nil; carry = []; s.settingUp = true } label: { Label("新しい会議",systemImage: "plus").frame(maxWidth: .infinity) }.buttonStyle(Solid()).keyboardShortcut("n")
                 Button {
                     let picker = NSOpenPanel()
                     picker.allowedContentTypes = [.audio]
@@ -110,13 +146,13 @@ struct Main: View {
                         file = url
                         name = url.deletingPathExtension().lastPathComponent
                         carry = []
-                        setup = true
+                        s.settingUp = true
                     }
                 } label: {
                     Label("録音を読み込む",systemImage: "waveform.badge.plus").frame(maxWidth: .infinity)
                 }.buttonStyle(.plain).foregroundStyle(pine)
             }
-            if !s.busy || s.live {
+            if !s.busy || s.recording {
                 Button { s.compact() } label: {
                     Label("ミニ操作パネル",systemImage: "rectangle.compress.vertical").frame(maxWidth: .infinity)
                 }.keyboardShortcut("m",modifiers:[.command,.shift]).controlSize(.large)
@@ -134,7 +170,7 @@ struct Main: View {
                     ForEach(s.meetings.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.transcript.localizedCaseInsensitiveContains(search) }) { m in
                         Button { s.select(m.id) } label: {
                             VStack(alignment: .leading,spacing: 6) {
-                                Text(m.title).fontWeight(.medium).lineLimit(1)
+                                Text((s.recovered.contains(m.id) ? "復元・" : "") + m.title).fontWeight(.medium).lineLimit(1)
                                 Text(m.demo ? "サンプル" : m.date.formatted()).font(.caption).foregroundStyle(sub)
                             }.padding(11).frame(maxWidth: .infinity,alignment: .leading)
                                 .background(m.id == s.selected ? pine.opacity(0.10) : .clear,in: RoundedRectangle(cornerRadius: 9))
@@ -143,7 +179,8 @@ struct Main: View {
                 }
             }
             Divider()
-            Label("このMacに保存",systemImage: "lock.fill").font(.callout).foregroundStyle(sub).padding(.bottom,20)
+            Label(!s.saveFailure.isEmpty ? "保存できません" : (s.saving ? "保存中…" : "このMacに自動保存"),
+                  systemImage: !s.saveFailure.isEmpty ? "exclamationmark.triangle" : "lock.fill").font(.callout).foregroundStyle(sub).padding(.bottom,20)
         }.padding(.horizontal,16)
     }
     var header: some View {
@@ -152,12 +189,12 @@ struct Main: View {
                 HStack {
                     if s.current.demo { Text("サンプル").foregroundStyle(pine).bold() }
                     if s.busy { Text(s.phase).foregroundStyle(.red).bold() }
-                    if s.phase == "収録中" { Text(s.started,style: .timer).monospacedDigit().fixedSize() }
+                    if s.recording { RecordingTime(s:s) }
                     else { Text(s.current.date.formatted()).foregroundStyle(sub) }
                 }.font(.callout)
-                TextField("会議名",text: $s.meetings[s.index].title).font(.system(size: 23,weight: .bold)).textFieldStyle(.plain)
+                TextField("会議名",text: Binding(get:{ s.current.title }, set:s.rename)).font(.system(size: 23,weight: .bold)).textFieldStyle(.plain)
             }
-            if s.live || s.current.demo || s.importing || s.panel != nil {
+            if s.recording || s.current.demo || s.importing || s.panel != nil {
                 Button { s.overlay() } label: { Label(s.panel != nil ? "字幕を閉じる" : (s.current.demo ? "字幕プレビュー" : "字幕"),systemImage: "captions.bubble") }.help("共有画面に映る場合があります")
             }
             Button {
@@ -174,7 +211,7 @@ struct Main: View {
                 Button("AI用の依頼文と原文をコピー") { export(.ai, copy: true) }
             } label: { Label("書き出す",systemImage: "square.and.arrow.down") }.fixedSize().controlSize(.large)
             Menu {
-                ShareLink(item: s.current.markdown) { Text("共有…") }
+                ShareLink(item:s.current, preview: SharePreview(s.current.title)) { Text("共有…") }
                 Divider()
                 Button("会議を削除",role: .destructive) { remove = true }.disabled(s.busy)
             } label: { Image(systemName: "ellipsis.circle").font(.title2) }.menuStyle(.borderlessButton).fixedSize()
@@ -216,7 +253,7 @@ struct Main: View {
                             Text(key + "　" + (s.draft[key] ?? "")).foregroundStyle(sub).padding()
                         }
                         if s.current.lines.isEmpty && s.draft.isEmpty {
-                            Text(s.busy ? "音声を待っています…" : "ここに発言やメモが表示されます").foregroundStyle(sub).padding()
+                            Text(s.paused ? "一時停止中" : s.busy ? "音声を待っています…" : "ここに発言やメモが表示されます").foregroundStyle(sub).padding()
                         }
                         Color.clear.frame(height: 1).id("end")
                     }.padding(.horizontal,12)
@@ -237,9 +274,9 @@ struct Main: View {
     }
     func addNote() {
         guard !note.isEmpty else { return }
-        let t = s.phase == "収録中" ? Date().timeIntervalSince(s.started) : (s.current.lines.last?.seconds ?? 0)
+        let t = s.recording ? s.elapsed : (s.current.lines.last?.seconds ?? 0)
         let l = Line(source: "メモ",seconds: t,text: note,kind: Kind.detect(note) ?? .note)
-        s.meetings[s.index].lines.append(l)
+        s.insertLines([l],at:s.current.lines.count)
         note = ""
         s.focus = l.id
     }
@@ -269,9 +306,7 @@ struct Main: View {
         }.padding(12).background(s.focus == l.id ? Color.yellow.opacity(0.18) : .clear,in: RoundedRectangle(cornerRadius: 12))
     }
     func setKind(_ l: Line,_ k: Kind?) {
-        if let j = s.current.lines.firstIndex(where: { $0.id == l.id }) {
-            s.meetings[s.index].lines[j].kind = k
-        }
+        s.changeLine(l.id) { $0.kind = k }
     }
     var canvas: some View {
         VStack(spacing: 0) {
@@ -313,7 +348,7 @@ struct Main: View {
                     HStack(alignment: .top,spacing: 9) {
                         if k == .task {
                             Button {
-                                if let j = s.current.lines.firstIndex(where: { $0.id == l.id }) { s.meetings[s.index].lines[j].done.toggle() }
+                                s.changeLine(l.id) { $0.done.toggle() }
                             } label: { Image(systemName: l.done ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(blue) }.buttonStyle(.plain)
                         }
                         Button {
@@ -357,11 +392,21 @@ struct Main: View {
             Text(file == nil ? "新しい会議" : "録音を文字起こし").font(.title.bold())
             if let file { Label(file.lastPathComponent,systemImage: "waveform").lineLimit(1) }
             TextField("会議名（任意）",text: $name).controlSize(.large)
-            if file == nil { Picker("音声",selection: $s.mode) {
-                Text("対面・マイク").tag(0)
-                Text("マイク ＋ PC音声").tag(1)
-                Text("PC音声のみ").tag(2)
-            }.pickerStyle(.segmented) }
+            if file == nil {
+                Picker("音声",selection: $s.mode) {
+                    Text("対面・マイク").tag(0)
+                    Text("マイク ＋ PC音声").tag(1)
+                    Text("PC音声のみ").tag(2)
+                }.pickerStyle(.segmented).disabled(s.checking)
+                HStack {
+                    Button(s.checking ? "確認を停止" : "音量を確認（15秒）") {
+                        if s.checking { s.cancelCheck(); s.checkMessage = "" }
+                        else { s.checkInput() }
+                    }
+                    if s.checking { Meters(s:s) }
+                    Text(s.checkMessage.isEmpty && !s.checking ? "確認中は文字起こしも保存もしません" : s.checkMessage).font(.caption).foregroundStyle(sub).lineLimit(3)
+                }
+            }
             HStack {
                 Picker("発話",selection: $s.language) {
                     ForEach(languages.keys.sorted(),id: \.self) { key in Text(languages[key]!).tag(key) }
@@ -389,19 +434,19 @@ struct Main: View {
             Text("参加者の同意を得て利用してください。アプリは音声を保存しません。初回は認識モデルを取得します。翻訳には両言語のダウンロードが必要です。").lineSpacing(4)
             if file == nil {
                 if s.mode != 0 { Text("PC音声にはYouTubeや通知など、このMacの再生音が含まれます。画面とシステムオーディオの収録権限が必要です。").foregroundStyle(.orange) }
-                Text("画面共有やスクリーンショットには字幕が映る場合があります。").foregroundStyle(sub)
+                Text("画面を閉じても収録は続きます。メニューバーから終了できます。画面共有には字幕が映る場合があります。").foregroundStyle(sub)
             }
             HStack {
                 Spacer()
-                Button("キャンセル") { setup = false }.keyboardShortcut(.cancelAction)
+                Button("キャンセル") { s.cancelCheck(); s.settingUp = false }.keyboardShortcut(.cancelAction)
                 Button(file == nil ? "収録を開始" : "文字起こしを開始") {
                     let items = s.current.carryForward(carry)
-                    setup = false
+                    s.settingUp = false
                     search = ""
-                    Task { await s.start(name, file: file, items: items) }
+                    Task { await s.endCheck(); await s.start(name, file: file, items: items) }
                 }.buttonStyle(Solid()).keyboardShortcut(.defaultAction)
             }
-        }.frame(width: 445).padding(28)
+        }.frame(width: 445).padding(28).onAppear { s.checkMessage = "" }
     }
 }
 
@@ -415,7 +460,7 @@ struct Editor: View {
             HStack {
                 Spacer()
                 Button("キャンセル") { dismiss() }
-                Button("保存") { line.translation = ""; save(line) }.disabled(line.text.isEmpty)
+                Button("保存") { save(line) }.disabled(line.text.isEmpty)
             }
         }.padding()
     }

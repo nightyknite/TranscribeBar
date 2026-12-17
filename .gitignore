@@ -6,3 +6,6 @@ meetings.json
 *.aiff
 *.m4a
 *.wav
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

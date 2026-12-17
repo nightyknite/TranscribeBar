@@ -33,7 +33,7 @@ extension Store {
     }
     func compact() {
         guard mini == nil, let window = mainWindow ?? NSApp.mainWindow else { return }
-        if !live && panel != nil { overlay() }
+        if !recording && panel != nil { overlay() }
         mainWindow = window
         mini = floating(Mini(s:self),width:415,height:98,resize:false)
         window.miniaturize(nil)
@@ -93,11 +93,15 @@ struct Mini: View {
                     .help("メイン画面に戻る").accessibilityLabel("メイン画面に戻る")
             }
             HStack(spacing:12) {
-                if s.live {
-                    Circle().fill(.red).frame(width:9,height:9)
-                    Text(s.started,style:.timer).monospacedDigit().font(.headline).fixedSize()
+                if s.recording {
+                    Circle().fill(s.paused ? Color.orange : .red).frame(width:9,height:9)
+                    RecordingTime(s:s).font(.headline)
                     Spacer()
-                    Button { s.overlay() } label: { Label(s.panel == nil ? "字幕" : "字幕を閉じる",systemImage:"captions.bubble") }
+                    Button { s.overlay() } label: { Image(systemName:s.panel == nil ? "captions.bubble" : "captions.bubble.fill") }
+                        .help(s.panel == nil ? "字幕を表示" : "字幕を閉じる")
+                    Button { Task { await s.togglePause() } } label: {
+                        Label(s.paused ? "再開" : "一時停止", systemImage:s.paused ? "play.fill" : "pause.fill")
+                    }
                     Button { Task { await s.stop() } } label: { Label("終了",systemImage:"stop.fill") }.buttonStyle(.borderedProminent).tint(.red)
                 } else if s.busy {
                     ProgressView().controlSize(.small)
@@ -130,7 +134,7 @@ struct Caption: View {
         VStack(spacing:10) {
             HStack(spacing:12) {
                 Image(systemName:"captions.bubble.fill").foregroundStyle(.mint)
-                Text(s.current.demo ? "字幕プレビュー" : "ライブ字幕").font(.headline)
+                Text(s.current.demo ? "字幕プレビュー" : s.paused ? "一時停止中" : "ライブ字幕").font(.headline)
                 Spacer()
                 Button { size = max(13,size-2) } label: { Image(systemName:"textformat.size.smaller") }.help("文字を小さく")
                 Button { size = min(36,size+2) } label: { Image(systemName:"textformat.size.larger") }.help("文字を大きく")
@@ -148,7 +152,7 @@ struct Caption: View {
                         ForEach(s.draft.keys.sorted(),id:\.self) { key in
                             line(key,s.draft[key] ?? "","")
                         }
-                        if s.draft.isEmpty && s.current.speech.isEmpty { Text("音声を待っています…") }
+                        if s.draft.isEmpty && !s.current.lines.contains(where: { $0.origin == nil && $0.source != "メモ" }) { Text(s.paused ? "再開すると字幕が表示されます" : "音声を待っています…") }
                         Color.clear.frame(height:1).id("bottom")
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }.defaultScrollAnchor(.bottom)

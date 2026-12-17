@@ -11,13 +11,9 @@ struct Issue: LocalizedError {
 typealias Receive = @MainActor (String, String, Bool, Double, Double) -> Void
 
 // Each input owns a converter and is fed from one serial callback queue.
-final class Channel {
+class AudioFeed {
     let name: String
     let format: AVAudioFormat
-    let analyzer: SpeechAnalyzer
-    let module: SpeechTranscriber
-    let input = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
-    var consumer: Task<Void, Never>?
     var converter: AVAudioConverter?
     var meter: (@MainActor (String,Double)->Void)?
     private var peak = 0.0
@@ -38,22 +34,9 @@ final class Channel {
             peak = 0
         }
     }
-    init(_ name: String, _ module: SpeechTranscriber, _ format: AVAudioFormat) {
+    init(_ name: String, _ format: AVAudioFormat) {
         self.name = name
-        self.module = module
         self.format = format
-        analyzer = SpeechAnalyzer(modules: [module])
-    }
-    func start(_ receive: @escaping Receive, _ failed: @escaping @MainActor (String)->Void) async throws {
-        try await analyzer.start(inputSequence: input.stream)
-        consumer = Task { [module, name] in
-            do {
-                for try await result in module.results {
-                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    await receive(name, text, result.isFinal, result.range.start.seconds, result.range.end.seconds)
-                }
-            } catch { await failed(error.localizedDescription) }
-        }
     }
     func feed(_ sample: CMSampleBuffer) throws {
         guard sample.isValid, sample.dataReadiness == .ready, sample.numSamples > 0,
@@ -82,7 +65,35 @@ final class Channel {
         }
         if let error { throw error }
         measure(out)
-        if out.frameLength > 0, case .dropped = input.continuation.yield(AnalyzerInput(buffer: out)) {
+        if out.frameLength > 0 { try consume(out) }
+    }
+    // The level check uses this base class and never creates a speech analyzer.
+    func consume(_ buffer: AVAudioPCMBuffer) throws {}
+}
+
+final class Channel: AudioFeed {
+    let analyzer: SpeechAnalyzer
+    let module: SpeechTranscriber
+    let input = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
+    var consumer: Task<Void, Never>?
+    init(_ name: String, _ module: SpeechTranscriber, _ format: AVAudioFormat) {
+        self.module = module
+        analyzer = SpeechAnalyzer(modules: [module])
+        super.init(name, format)
+    }
+    func start(_ receive: @escaping Receive, _ failed: @escaping @MainActor (String)->Void) async throws {
+        try await analyzer.start(inputSequence: input.stream)
+        consumer = Task { [module, name] in
+            do {
+                for try await result in module.results {
+                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                    await receive(name, text, result.isFinal, result.range.start.seconds, result.range.end.seconds)
+                }
+            } catch { await failed(error.localizedDescription) }
+        }
+    }
+    override func consume(_ out: AVAudioPCMBuffer) throws {
+        if case .dropped = input.continuation.yield(AnalyzerInput(buffer: out)) {
             throw Issue("音声処理が追いつきませんでした")
         }
     }
@@ -93,15 +104,24 @@ final class Channel {
     }
 }
 
-final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
+typealias Meter = @MainActor (String, Double) -> Void
+typealias CaptureMessage = @MainActor (String) -> Void
+
+protocol CaptureSession: AnyObject {
+    func start(mode: Int, language: String, receive: Receive?, meter: @escaping Meter,
+               status: @escaping CaptureMessage) async throws
+    func stop(discard: Bool) async
+}
+
+final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession {
     let queue = DispatchQueue(label: "transcribebar.audio")
     let engine = AVAudioEngine()
     var stream: SCStream?
-    var channels = [SCStreamOutputType:Channel]()
+    var channels = [SCStreamOutputType:AudioFeed]()
     var tapped = false
     let failed: @MainActor (String)->Void
     init(_ failed: @escaping @MainActor (String)->Void) { self.failed = failed }
-    func start(mode: Int, language: String, receive: @escaping Receive,
+    func start(mode: Int, language: String, receive: Receive?,
                meter: @escaping @MainActor (String, Double)->Void,
                status: @escaping @MainActor (String)->Void) async throws {
         if mode != 2 { await status("マイクの許可を確認中…") }
@@ -110,15 +130,23 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         for type in [SCStreamOutputType.microphone, .audio] {
             if (type == .microphone && mode == 2) || (type == .audio && mode == 0) { continue }
             try Task.checkCancellation()
-            await status("認識モデルを準備中…")
-            let module = try await speechModule(language)
-            try Task.checkCancellation()
-            await status(type == .audio ? "PC音声の認識を起動中…" : "マイクの認識を起動中…")
-            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw Issue("認識用の音声形式がありません") }
-            let pipe = Channel(type == .audio ? "PC音声" : "マイク", module, format)
-            pipe.meter = meter
-            try await pipe.start(receive, failed)
-            channels[type] = pipe
+            let name = type == .audio ? "PC音声" : "マイク"
+            let feed: AudioFeed
+            if let receive {
+                await status("認識モデルを準備中…")
+                let module = try await speechModule(language)
+                try Task.checkCancellation()
+                await status(name + "の認識を起動中…")
+                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw Issue("認識用の音声形式がありません") }
+                let pipe = Channel(name, module, format)
+                try await pipe.start(receive, failed)
+                feed = pipe
+            } else {
+                guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else { throw Issue("音量を確認できません") }
+                feed = AudioFeed(name, format)
+            }
+            feed.meter = meter
+            channels[type] = feed
         }
         try Task.checkCancellation()
         if mode == 0, let mic = channels[.microphone] {
@@ -162,8 +190,13 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     func stop(discard: Bool = false) async {
         if tapped { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
-        if let stream { try? await stream.stopCapture() }
-        for channel in channels.values {
+        if let stream {
+            try? await stream.stopCapture()
+            // Drain queued audio before finalizing the recognizers.
+            await withCheckedContinuation { done in queue.async { done.resume() } }
+            self.stream = nil
+        }
+        for case let channel as Channel in channels.values {
             if discard {
                 channel.input.continuation.finish()
                 channel.consumer?.cancel()

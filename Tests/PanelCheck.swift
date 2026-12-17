@@ -23,6 +23,17 @@ import SwiftUI
             view.cacheDisplay(in:view.bounds,to:rep)
             try rep.representation(using:.png,properties:[:])!.write(to: URL(fileURLWithPath:"build/test/" + name + ".png"))
         }
+        s.mode = 1
+        for phase in ["収録中","一時停止中"] {
+            s.phase = phase
+            try await Task.sleep(for:.milliseconds(160))
+            let view = mini.contentView!
+            let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds)!
+            view.cacheDisplay(in:view.bounds,to:rep)
+            let name = s.live ? "live" : "paused"
+            try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"build/test/" + name + ".png"))
+        }
+        s.phase = ""
         s.restoreMain()
         s.overlay()
         try await Task.sleep(for:.milliseconds(600))

@@ -11,6 +11,7 @@ import Foundation
             try await Task.sleep(for:.milliseconds(100))
         }
         guard s.error.isEmpty, !s.busy, !s.summarizing else { throw Issue("Flow failed " + s.error) }
+        await s.flush()
         let restored = Store(path: path)
         let meeting = restored.current
         print(meeting.markdown)
@@ -21,7 +22,8 @@ import Foundation
         let copy = meeting.carryForward([meeting.open[0].id])
         precondition(copy.count == 1 && copy[0].id != meeting.open[0].id)
         let second = Meeting(title:"次の会議",lines:copy)
-        restored.meetings.insert(second,at:0)
+        restored.addMeeting(second)
+        await restored.flush()
         let third = second.carryForward([copy[0].id])
         let again = Store(path:path)
         precondition(again.context(third[0]).contains("火曜日"))
