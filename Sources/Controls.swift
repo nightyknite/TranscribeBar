@@ -135,7 +135,11 @@ struct BarMenu: View {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
-    let store = Store()
+    let store:Store = {
+        let store = Store()
+        store.mode = StartPreferences(defaults:.standard).mode
+        return store
+    }()
     func applicationDidFinishLaunching(_ notification: Notification) {
         if UserDefaults.standard.bool(forKey: "globalShortcuts") {
             store.shortcuts.setEnabled(true, store: store)

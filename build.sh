@@ -1,11 +1,23 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")"
 version=$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)
 app="build/$version/TranscribeBar.app"
-mkdir -p "$app/Contents/MacOS"
+case "${1:-local}" in
+    local) optimization=-Onone ;;
+    package) optimization=-O ;;
+    *) echo "Usage: bash build.sh [local|package]" >&2; exit 2 ;;
+esac
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/cache
+if [[ ! -f build/TranscribeBar.icns || Tools/Icon.swift -nt build/TranscribeBar.icns ]]; then
+    swiftc -module-cache-path "$PWD/build/cache" Tools/Icon.swift -o build/renderIcon
+    build/renderIcon build/TranscribeBar.iconset
+    iconutil --convert icns --output build/TranscribeBar.icns build/TranscribeBar.iconset
+fi
+cp build/TranscribeBar.icns "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
-swiftc -swift-version 5 -target arm64-apple-macos26.0 -module-cache-path "$PWD/build/cache" Sources/*.swift -o "$app/Contents/MacOS/TranscribeBar"
+swiftc -swift-version 5 -target arm64-apple-macos26.0 -module-cache-path "$PWD/build/cache" \
+    "$optimization" Sources/*.swift -o "$app/Contents/MacOS/TranscribeBar"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 printf 'Built %s\n' "$app"

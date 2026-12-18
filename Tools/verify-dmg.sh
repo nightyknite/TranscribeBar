@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)
+mode=${1:-local}
+base="TranscribeBar-$version-arm64"
+case "$mode" in
+    local) base="$base-local" ;;
+    release) ;;
+    *) echo "Usage: bash Tools/verify-dmg.sh [local|release]" >&2; exit 2 ;;
+esac
+cd "build/$version/$mode"
+shasum -a 256 -c "$base.dmg.sha256"
+if [[ "$mode" == release ]]; then
+    codesign --verify --strict "$base.dmg"
+    xcrun stapler validate "$base.dmg"
+fi
+mount=$(mktemp -d "$PWD/verification.XXXXXXXX")
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$base.dmg"
+trap 'hdiutil detach "$mount"; rmdir "$mount" 2>/dev/null || true' EXIT
+app="$mount/TranscribeBar.app"
+[[ $(readlink "$mount/Applications") == /Applications ]]
+[[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]]
+[[ -s "$app/Contents/Resources/TranscribeBar.icns" ]]
+[[ -x "$app/Contents/MacOS/TranscribeBar" ]]
+lipo "$app/Contents/MacOS/TranscribeBar" -verify_arch arm64
+codesign --verify --strict --verbose "$app"
+if [[ "$mode" == release ]]; then
+    spctl --assess --type execute --verbose "$app"
+fi
+find "$app" -type f -print

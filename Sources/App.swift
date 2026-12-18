@@ -13,7 +13,7 @@ let blue = Color(red: 0.24, green: 0.35, blue: 0.76)
     private var s: Store { delegate.store }
     var body: some Scene {
         Window("TranscribeBar", id: "main") {
-            Main(s: s).frame(minWidth: 1030,minHeight: 660)
+            Main(s: s, offerGuide:true).frame(minWidth: 1030,minHeight: 660)
                 .foregroundStyle(ink).tint(pine).preferredColorScheme(.light)
                 .onAppear { NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
         }.windowStyle(.hiddenTitleBar).defaultSize(width: 1220, height: 785)
@@ -50,6 +50,8 @@ struct Solid: ButtonStyle {
 
 struct Main: View {
     @Bindable var s: Store
+    var offerGuide = false
+    @State private var guide = false
     @State var search = ""
     @State private var library = false
     @State private var organizing:Meeting?
@@ -95,6 +97,18 @@ struct Main: View {
             }.background(.white)
         }
         .background(WindowReader(s: s))
+        .onAppear {
+            if offerGuide && !s.busy && s.error.isEmpty && s.recovered.isEmpty {
+                guide = StartPreferences(defaults:.standard).shouldPresent
+            }
+        }
+        .sheet(isPresented:$guide) {
+            SetupGuide(mode:s.mode) { choice in
+                StartPreferences(defaults:.standard).finish(choice)
+                if let choice { s.mode = choice }
+                guide = false
+            }.interactiveDismissDisabled()
+        }
         .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
         .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
         .sheet(item:$exportSnapshot) { snapshot in AIExportSheet(meeting:snapshot) }
@@ -133,7 +147,7 @@ struct Main: View {
     var sidebar: some View {
         VStack(alignment: .leading,spacing: 15) {
             HStack(spacing: 9) {
-                Image(systemName: "waveform").font(.system(size: 20,weight: .bold)).foregroundStyle(.white).frame(width: 34,height: 34).background(pine,in: RoundedRectangle(cornerRadius: 11))
+                AppMark(size:42).frame(width:34,height:34)
                 Text("TranscribeBar").font(.system(size: 21,weight: .bold,design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
             }.padding(.top,34)
             if s.recording {
@@ -214,8 +228,13 @@ struct Main: View {
                 }
             }
             Divider()
+            if !s.busy {
+                Button { guide = true } label: {
+                    Label("初期設定と権限",systemImage:"slider.horizontal.3")
+                }.buttonStyle(.plain).foregroundStyle(pine)
+            }
             Label(!s.saveFailure.isEmpty ? "保存できません" : (s.saving ? "保存中…" : "このMacに自動保存"),
-                  systemImage: !s.saveFailure.isEmpty ? "exclamationmark.triangle" : "lock.fill").font(.callout).foregroundStyle(sub).padding(.bottom,20)
+                  systemImage: !s.saveFailure.isEmpty ? "exclamationmark.triangle" : "lock.fill").font(.callout).foregroundStyle(sub).padding(.bottom,16)
         }.padding(.horizontal,16)
     }
     var header: some View {

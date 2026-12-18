@@ -11,3 +11,11 @@ meetings.json
 *.sqlite3-shm
 *.mlpackage/
 *.mlmodelc/
+*.dmg
+*.dmg.sha256
+*.p12
+*.p8
+*.key
+*.pem
+*.cer
+*.provisionprofile
