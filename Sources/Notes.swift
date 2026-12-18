@@ -67,6 +67,8 @@ struct Meeting: Identifiable, Codable {
     var summary = ""
     var summaryTemplate: String?
     var chat = [String]()
+    var folder: String?
+    var tags: [String]?
     var open: [Line] { lines.filter { $0.kind == .task && !$0.done } }
     func carryForward(_ ids: Set<UUID>) -> [Line] {
         open.filter { ids.contains($0.id) }.map { task in

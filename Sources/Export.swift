@@ -18,8 +18,12 @@ enum Output: String, CaseIterable {
     }
 }
 
+extension Line {
+    var isSpeech: Bool { ["マイク","PC音声","録音"].contains(source) }
+}
+
 extension Meeting {
-    var speech: [Line] { lines.filter { ["マイク","PC音声","録音"].contains($0.source) } }
+    var speech: [Line] { lines.filter(\.isSpeech) }
 
     func filename(_ format: Output) -> String {
         let safe = title.components(separatedBy: CharacterSet(charactersIn: "/:").union(.controlCharacters))

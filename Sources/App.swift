@@ -51,6 +51,8 @@ struct Solid: ButtonStyle {
 struct Main: View {
     @Bindable var s: Store
     @State var search = ""
+    @State private var library = false
+    @State private var organizing:Meeting?
     @State var remove = false
     @State var copied = false
     @State private var exportSnapshot: Meeting?
@@ -97,6 +99,10 @@ struct Main: View {
         .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
         .sheet(item:$exportSnapshot) { snapshot in AIExportSheet(meeting:snapshot) }
         .sheet(isPresented:$showRecognition) { RecognitionSettings(options:s.options) }
+        .sheet(isPresented:$library,onDismiss:{ search = "" }) {
+            LibraryView(store:s, filter:LibraryFilter(query:search))
+        }
+        .sheet(item:$organizing) { OrganizationEditor(store:s,meeting:$0) }
         .sheet(item:$editingSpeaker) { SpeakerEditor(store:s,line:$0) }
         .sheet(item: $origin) { item in
             VStack(alignment: .leading, spacing: 16) {
@@ -122,10 +128,10 @@ struct Main: View {
         .alert("TranscribeBar",isPresented: Binding(get: { !s.error.isEmpty },set: { if !$0 { s.error = "" } })) {
             Button("閉じる") { s.error = "" }
         } message: { Text(s.error) }
-        .onChange(of: s.selected) { note = ""; question = ""; follow = true }
+        .onChange(of: s.selected) { note = ""; question = ""; follow = s.focus == nil }
     }
     var sidebar: some View {
-        VStack(alignment: .leading,spacing: 20) {
+        VStack(alignment: .leading,spacing: 15) {
             HStack(spacing: 9) {
                 Image(systemName: "waveform").font(.system(size: 20,weight: .bold)).foregroundStyle(.white).frame(width: 34,height: 34).background(pine,in: RoundedRectangle(cornerRadius: 11))
                 Text("TranscribeBar").font(.system(size: 21,weight: .bold,design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
@@ -172,20 +178,38 @@ struct Main: View {
             HStack {
                 Image(systemName: "magnifyingglass")
                 TextField("会議・発言を検索",text: $search).textFieldStyle(.plain)
+                    .onSubmit { if !s.busy { library = true } }
                 if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain) }
             }.foregroundStyle(sub).padding(10).background(.white,in: RoundedRectangle(cornerRadius: 9))
             if s.translating > 0 { Text("翻訳中・残り \(s.translating) 件").foregroundStyle(pine) }
+            if !s.busy {
+                Button { library = true } label: {
+                    HStack {
+                        Image(systemName:"books.vertical")
+                        Text("全文検索・タスク・AI").font(.callout.bold())
+                        Spacer()
+                        Text("⌘F").font(.caption)
+                    }.foregroundStyle(pine).padding(9).background(pine.opacity(0.08),in:RoundedRectangle(cornerRadius:9))
+                }.buttonStyle(.plain).keyboardShortcut("f")
+            }
             Text("会議履歴").font(.caption.bold()).foregroundStyle(sub)
             ScrollView {
                 VStack(spacing: 4) {
-                    ForEach(s.meetings.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.transcript.localizedCaseInsensitiveContains(search) }) { m in
+                    ForEach(s.meetings.filter { search.isEmpty || $0.title.localizedCaseInsensitiveContains(search) || $0.lines.contains {
+                        $0.text.localizedCaseInsensitiveContains(search) || $0.displaySource.localizedCaseInsensitiveContains(search)
+                    } }) { m in
                         Button { s.select(m.id) } label: {
                             VStack(alignment: .leading,spacing: 6) {
                                 Text((s.recovered.contains(m.id) ? "復元・" : "") + m.title).fontWeight(.medium).lineLimit(1)
                                 Text(m.demo ? "サンプル" : m.date.formatted()).font(.caption).foregroundStyle(sub)
+                                if m.folder != nil || m.tags != nil {
+                                    Text(([m.folder].compactMap { $0 } + (m.tags ?? []).map { "#" + $0 }).joined(separator:"  "))
+                                        .lineLimit(1).font(.caption).foregroundStyle(pine)
+                                }
                             }.padding(11).frame(maxWidth: .infinity,alignment: .leading)
                                 .background(m.id == s.selected ? pine.opacity(0.10) : .clear,in: RoundedRectangle(cornerRadius: 9))
                         }.buttonStyle(.plain).disabled(s.busy)
+                            .contextMenu { Button("フォルダとタグ…") { organizing = m } }
                     }
                 }
             }
@@ -225,6 +249,7 @@ struct Main: View {
                 }
             } label: { Label("書き出す",systemImage: "square.and.arrow.down") }.fixedSize().controlSize(.large)
             Menu {
+                Button("フォルダとタグ…",systemImage:"folder") { organizing = s.current }
                 ShareLink(item:s.current, preview: SharePreview(s.current.title)) { Text("共有…") }
                 Divider()
                 Button("会議を削除",role: .destructive) { remove = true }.disabled(s.busy)
@@ -268,9 +293,15 @@ struct Main: View {
                 .onChange(of: s.focus) {
                     if let id = s.focus { follow = false; withAnimation { reader.scrollTo(id, anchor: .center) } }
                 }
+                .onChange(of:s.libraryJump) {
+                    if let id = s.focus { follow = false; reader.scrollTo(id,anchor:.center) }
+                }
                 .onChange(of: s.caption) { if follow { reader.scrollTo("end") } }
                 .onChange(of: follow) { if follow { s.focus = nil; reader.scrollTo("end") } }
-                .onChange(of: s.selected) { if let first = s.current.lines.first { reader.scrollTo(first.id,anchor: .top) } }
+                .onChange(of: s.selected) {
+                    if let id = s.focus { reader.scrollTo(id,anchor:.center) }
+                    else if let first = s.current.lines.first { reader.scrollTo(first.id,anchor:.top) }
+                }
             }
             HStack {
                 Image(systemName: "square.and.pencil").foregroundStyle(sub)
@@ -400,11 +431,16 @@ struct Main: View {
                 ScrollView {
                     VStack(alignment: .leading) {
                         ForEach(s.current.chat.indices,id: \.self) { i in
-                            Text(s.current.chat[i]).textSelection(.enabled).padding(12).background(.white,in: RoundedRectangle(cornerRadius: 12)).id(i)
+                            Text(s.current.chat[i]).textSelection(.enabled).padding(12)
+                                .background(s.chatFocus == i ? Color.yellow.opacity(0.18) : .white,in: RoundedRectangle(cornerRadius: 12)).id(i)
                         }
                         if s.aiBusy { ProgressView().controlSize(.small) }
                     }.frame(maxWidth: .infinity,alignment: .leading)
-                }.onChange(of: s.current.chat.count) { reader.scrollTo(s.current.chat.count-1) }
+                }.onChange(of:s.libraryJump,initial:true) {
+                    if let index = s.chatFocus { reader.scrollTo(index,anchor:.center) }
+                }.onChange(of: s.current.chat.count) {
+                    if s.chatFocus == nil { reader.scrollTo(s.current.chat.count-1) }
+                }
             }
             Button("次に確認すべきことは？") { s.ask("次に確認すべきことは？") }
             Button("次の発言を提案") { s.ask("次の発言を一文で提案してください") }

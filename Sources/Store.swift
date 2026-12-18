@@ -22,6 +22,8 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     var aiBusy = false
     var aiAvailable: Bool { SystemLanguageModel.default.availability == .available }
     var focus: UUID?
+    var chatFocus:Int?
+    var libraryJump = 0
     var tab = 0
     var panel: NSPanel?
     var subtitle = CaptionStyle()
@@ -173,6 +175,14 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         meetings[index].title = title
         saveHeader(index)
     }
+    func organize(_ id:UUID, folder:String, tags:String) {
+        guard let i = meetings.firstIndex(where:{ $0.id == id }) else { return }
+        let name = folder.trimmingCharacters(in:.whitespacesAndNewlines)
+        let labels = LibraryFilter.parseTags(tags)
+        meetings[i].folder = name.isEmpty ? nil : name
+        meetings[i].tags = labels.isEmpty ? nil : labels
+        saveHeader(i)
+    }
     func addMeeting(_ meeting: Meeting, open: Bool = false) {
         meetings.insert(meeting,at:0)
         enqueue(.create(meeting,open:open))
@@ -227,9 +237,18 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         if panel != nil { overlay() }
         selected = id
         focus = nil
+        chatFocus = nil
         tab = 0
         caption = ""
         translated = ""
+    }
+    func openResult(_ id:UUID, hit:LibraryFilter.Hit? = nil) {
+        guard !busy, meetings.contains(where:{ $0.id == id }) else { return }
+        select(id)
+        chatFocus = hit?.chatIndex
+        tab = chatFocus == nil ? 0 : 1
+        focus = hit?.line?.id
+        libraryJump += 1
     }
     func remove() {
         guard !busy else { return }
@@ -267,6 +286,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
             }
         }
         let meeting = Meeting(title: title.isEmpty ? (file?.deletingPathExtension().lastPathComponent ?? ("会議 " + Date().formatted())) : title)
+        chatFocus = nil
         let id = meeting.id
         let old = selected
         addMeeting(meeting,open:true)
@@ -530,6 +550,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     }
     func ask(_ question: String) {
         guard !question.isEmpty, !aiBusy, aiAvailable else { return }
+        chatFocus = nil
         let id = selected
         let prompt = "会議要約\n\(current.summary.prefix(400))\n直近の発言\n\(current.transcript.suffix(1400))\n質問\n\(question.prefix(300))"
         meetings[index].chat.append("あなた　" + question)
