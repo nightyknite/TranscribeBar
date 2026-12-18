@@ -3,7 +3,7 @@ import SQLite3
 
 private final class FakeInput: CaptureSession {
     var result: Receive?
-    func start(mode: Int, language: String, receive: Receive?, meter: @escaping Meter, status: @escaping CaptureMessage) async throws {
+    func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?, meter: @escaping Meter, status: @escaping CaptureMessage) async throws {
         result = receive
     }
     func stop(discard: Bool) async {}
@@ -17,9 +17,9 @@ private final class FakeInput: CaptureSession {
             store.makeCapture = { _ in input }
             await store.start("中断テスト")
             precondition(store.live)
-            input.result?("PC音声","二番目。",true,5,7)
-            input.result?("マイク","一番目。",true,2,4)
-            input.result?("PC音声","未確定",false,8,9)
+            input.result?("PC音声","二番目。",true,5,7,nil)
+            input.result?("マイク","一番目。",true,2,4,nil)
+            input.result?("PC音声","未確定",false,8,9,nil)
             while store.saving { await Task.yield() }
             precondition(store.saveFailure.isEmpty)
             // Kill only this isolated test process, without stop(), quit callbacks, or DB close.

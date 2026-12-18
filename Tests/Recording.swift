@@ -10,7 +10,7 @@ final class MockCapture: CaptureSession {
     var final = ""
     var stopped: Bool?
     var input = -1
-    func start(mode: Int, language: String, receive: Receive?, meter: @escaping Meter, status: @escaping CaptureMessage) async throws {
+    func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?, meter: @escaping Meter, status: @escaping CaptureMessage) async throws {
         if fail { throw Issue("起動失敗") }
         if delay { try await Task.sleep(for: .seconds(10)) }
         input = mode
@@ -20,7 +20,7 @@ final class MockCapture: CaptureSession {
     }
     func stop(discard: Bool) async {
         stopped = discard
-        if !discard, !final.isEmpty { await result?("マイク", final, true, 1, 3) }
+        if !discard, !final.isEmpty { await result?("マイク", final, true, 1, 3,nil) }
     }
 }
 
@@ -57,13 +57,13 @@ final class MockCapture: CaptureSession {
         await s.toggleRecording()
         let id = s.selected
         precondition(s.live && sessions.count == 2)
-        sessions[1].result?("マイク","発言",false,1,2)
+        sessions[1].result?("マイク","発言",false,1,2,nil)
         sessions[1].final = "発言その一。"
         precondition(!s.draft.isEmpty)
         await s.togglePause()
         precondition(s.paused && s.elapsed == 3 && s.current.lines.count == 1 && s.draft.isEmpty && s.levels.isEmpty)
         precondition(sessions[1].stopped == false)
-        sessions[1].result?("マイク","遅れた発言",true,4,8)
+        sessions[1].result?("マイク","遅れた発言",true,4,8,nil)
         s.select(s.meetings.last!.id)
         precondition(s.selected == id && s.current.lines.count == 1)
         fail = true
@@ -80,8 +80,8 @@ final class MockCapture: CaptureSession {
         delay = false
         await s.togglePause()
         precondition(s.live && s.selected == id)
-        sessions[1].result?("マイク","古いセッション",true,1,2)
-        sessions.last?.result?("PC音声","発言その二。",true,0.5,2.5)
+        sessions[1].result?("マイク","古いセッション",true,1,2,nil)
+        sessions.last?.result?("PC音声","発言その二。",true,0.5,2.5,nil)
         await s.togglePause()
         precondition(s.paused && s.elapsed == 5.5)
         await s.toggleRecording()
@@ -107,7 +107,7 @@ final class MockCapture: CaptureSession {
         sessions.last?.final = "中断直前。"
         interrupt?("テスト用の入力切断")
         for _ in 0..<300 where !s.paused { try await Task.sleep(for:.milliseconds(10)) }
-        precondition(s.paused && s.current.lines.last?.text == "中断直前。" && s.error.contains("入力切断"))
+        guard s.paused, s.current.lines.last?.text == "中断直前。", s.error.contains("入力切断") else { throw Issue("Interruption failed: " + s.phase + ", " + s.error + ", " + s.current.transcript) }
         s.error = ""
         await s.togglePause()
         precondition(s.live && s.selected == interrupted)

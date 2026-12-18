@@ -1,0 +1,173 @@
+import SwiftUI
+
+struct Correction: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var from = ""
+    var to = ""
+}
+
+// A single left-to-right pass prevents replacements from feeding into one another.
+struct Glossary {
+    private let pattern: NSRegularExpression?
+    private let values: [String:String]
+    static func key(_ s:String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+    init(_ rules: [Correction] = []) {
+        var replacements = [String:String]()
+        let expressions = rules.sorted { $0.from.count > $1.from.count }.compactMap { rule -> String? in
+            guard !rule.from.isEmpty, !rule.to.isEmpty else { return nil }
+            replacements[Self.key(rule.from)] = rule.to
+            let chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            let left = chars.contains(rule.from.first!) ? "(?<![a-zA-Z0-9])" : ""
+            let right = chars.contains(rule.from.last!) ? "(?![a-zA-Z0-9])" : ""
+            return left + NSRegularExpression.escapedPattern(for:rule.from.precomposedStringWithCanonicalMapping) + right
+        }
+        pattern = expressions.isEmpty ? nil : try? NSRegularExpression(pattern:expressions.joined(separator:"|"),options:.caseInsensitive)
+        values = replacements
+    }
+    func apply(_ raw:String) -> String {
+        guard let pattern else { return raw }
+        let input = raw.precomposedStringWithCanonicalMapping
+        let text = input as NSString
+        let output = NSMutableString(string:input)
+        for match in pattern.matches(in:input,range:NSRange(location:0,length:text.length)).reversed() {
+            if let replacement = values[Self.key(text.substring(with:match.range))] {
+                output.replaceCharacters(in:match.range,with:replacement)
+            }
+        }
+        return output as String
+    }
+}
+
+@MainActor @Observable final class RecognitionOptions {
+    private let defaults:UserDefaults
+    var rules:[Correction]
+    var enabled:Bool
+    var speakers:Bool
+    init(_ defaults:UserDefaults = .standard) {
+        self.defaults = defaults
+        rules = defaults.data(forKey:"corrections").flatMap { try? JSONDecoder().decode([Correction].self,from:$0) } ?? []
+        enabled = defaults.object(forKey:"correctSpelling") as? Bool ?? true
+        speakers = defaults.bool(forKey:"groupSpeakers")
+    }
+    func save(_ rules:[Correction],enabled:Bool,speakers:Bool) {
+        self.rules = rules
+        self.enabled = enabled
+        self.speakers = speakers
+        defaults.set(try? JSONEncoder().encode(rules),forKey:"corrections")
+        defaults.set(enabled,forKey:"correctSpelling")
+        defaults.set(speakers,forKey:"groupSpeakers")
+    }
+}
+
+struct RecognitionSettings: View {
+    let options: RecognitionOptions
+    @Environment(\.dismiss) var dismiss
+    @State private var rules: [Correction] = []
+    @State private var enabled = true
+    @State private var speakers = false
+    @State private var installed = FileManager.default.fileExists(atPath:SpeakerModel.location.path)
+    @State private var downloading: Task<Void,Never>?
+    @State private var failure = ""
+    @State private var sample = ""
+    private var entries:[Correction] {
+        rules.map { Correction(id:$0.id,from:$0.from.trimmingCharacters(in:.whitespacesAndNewlines),
+                               to:$0.to.trimmingCharacters(in:.whitespacesAndNewlines)) }
+             .filter { !$0.from.isEmpty || !$0.to.isEmpty }
+    }
+    private var invalid:String? {
+        if entries.contains(where:{ $0.from.isEmpty || $0.to.isEmpty }) { return "誤表記と正しい表記の両方を入力してください。" }
+        if Set(entries.map { Glossary.key($0.from) }).count != entries.count { return "同じ誤表記が複数あります。" }
+        return nil
+    }
+    var body: some View {
+        VStack(alignment:.leading,spacing:15) {
+            Text("辞書と話者").font(.title.bold())
+            Toggle("ユーザー辞書で表記を補正する",isOn:$enabled).font(.headline)
+            Text("認識した文字を置き換えます。登録した語句は次の収録・ファイル読み込みから有効です。").foregroundStyle(sub)
+            ScrollViewReader { reader in
+                ScrollView {
+                    VStack(spacing:8) {
+                        ForEach($rules) { $rule in
+                            HStack {
+                                TextField("誤表記（例：トランスクライブバー）",text:$rule.from)
+                                Image(systemName:"arrow.right")
+                                TextField("正しい表記（例：TranscribeBar）",text:$rule.to)
+                                Button { let id = rule.id; rules.removeAll { $0.id == id } } label: { Image(systemName:"minus.circle") }
+                                    .buttonStyle(.plain).accessibilityLabel("項目を削除")
+                            }.id(rule.id)
+                        }
+                    }.padding(2)
+                }.frame(height:118)
+                HStack {
+                    Button("項目を追加",systemImage:"plus") { rules.append(Correction()) }.disabled(rules.count >= 100)
+                    Spacer()
+                    if let invalid { Text(invalid).foregroundStyle(.red) }
+                    Text("\(entries.count) / 100").foregroundStyle(sub)
+                }.onChange(of:rules.count) { old,new in
+                    if new > old, let id = rules.last?.id { reader.scrollTo(id) }
+                }
+            }
+            TextField("試しに文章を入力",text:$sample)
+            if !sample.isEmpty { Text(Glossary(entries).apply(sample)).foregroundStyle(pine).lineLimit(2) }
+            Divider()
+            Toggle("話者を自動で推定する（ベータ）",isOn:$speakers).font(.headline).disabled(!installed || downloading != nil)
+            Text("同じ入力内の声を発言ごとに分類します。音声と声の特徴は端末内で処理し、ファイルには保存しません。短い発言や同時発話では誤判定があります。").foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
+            HStack {
+                if downloading != nil { ProgressView().controlSize(.small); Text("ダウンロード中…") }
+                else {
+                    Button(installed ? "再ダウンロード" : "モデルを取得（約26 MB）") {
+                        failure = ""
+                        downloading = Task {
+                            defer { downloading = nil }
+                            do { try await SpeakerModel.install(); installed = true; speakers = true }
+                            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+                        }
+                    }
+                    Link("Hugging Face · ReDimNet2-B6",destination:URL(string:"https://huggingface.co/Yehor/ReDimNet2-B6-CoreML")!)
+                }
+            }
+            if !failure.isEmpty { Text(failure).foregroundStyle(.red).lineLimit(2) }
+            HStack {
+                Spacer()
+                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("保存") {
+                    options.save(entries,enabled:enabled,speakers:speakers)
+                    dismiss()
+                }.buttonStyle(Solid()).disabled(invalid != nil || downloading != nil)
+            }
+        }.padding(26).frame(width:620)
+        .onAppear {
+            rules = options.rules.isEmpty ? [Correction()] : options.rules
+            enabled = options.enabled
+            speakers = installed && options.speakers
+        }.onDisappear { downloading?.cancel() }
+    }
+}
+
+struct SpeakerEditor: View {
+    let store: Store
+    let line: Line
+    @Environment(\.dismiss) var dismiss
+    @State private var name = ""
+    @State private var group = false
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Text("話者を編集").font(.title2.bold())
+            Text(line.label).foregroundStyle(sub)
+            Text(line.text).lineLimit(3)
+            TextField("名前を入力（空欄で解除）",text:$name).controlSize(.large)
+            if let voice = line.voiceID {
+                Toggle("この会議で「" + voice + "」と推定した全発言に適用",isOn:$group)
+                if group { Text("個別に編集した名前も変更されます。").font(.caption).foregroundStyle(.orange) }
+            }
+            HStack {
+                Spacer()
+                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("保存") {
+                    store.setSpeaker(line,name:name,group:group)
+                    dismiss()
+                }.keyboardShortcut(.defaultAction).disabled(name.count > 40)
+            }
+        }.frame(width:410).padding(24).onAppear { name = line.speaker ?? "" }
+    }
+}

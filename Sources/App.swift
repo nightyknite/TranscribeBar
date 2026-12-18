@@ -53,10 +53,13 @@ struct Main: View {
     @State var search = ""
     @State var remove = false
     @State var copied = false
+    @State private var exportSnapshot: Meeting?
     @State var name = ""
     @State var note = ""
     @State var question = ""
     @State var editing: Line?
+    @State var editingSpeaker: Line?
+    @State var showRecognition = false
     @State var carry = Set<UUID>()
     @State var file: URL?
     @State var origin: Line?
@@ -92,6 +95,9 @@ struct Main: View {
         .background(WindowReader(s: s))
         .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
         .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
+        .sheet(item:$exportSnapshot) { snapshot in AIExportSheet(meeting:snapshot) }
+        .sheet(isPresented:$showRecognition) { RecognitionSettings(options:s.options) }
+        .sheet(item:$editingSpeaker) { SpeakerEditor(store:s,line:$0) }
         .sheet(item: $origin) { item in
             VStack(alignment: .leading, spacing: 16) {
                 Text("引き継ぎ元の発言").font(.title2.bold())
@@ -152,6 +158,11 @@ struct Main: View {
                     Label("録音を読み込む",systemImage: "waveform.badge.plus").frame(maxWidth: .infinity)
                 }.buttonStyle(.plain).foregroundStyle(pine)
             }
+            if !s.busy {
+                Button { showRecognition = true } label: {
+                    Label("辞書と話者",systemImage:"book.closed").frame(maxWidth:.infinity)
+                }.buttonStyle(.plain).foregroundStyle(pine)
+            }
             if !s.busy || s.recording {
                 Button { s.compact() } label: {
                     Label("ミニ操作パネル",systemImage: "rectangle.compress.vertical").frame(maxWidth: .infinity)
@@ -194,7 +205,9 @@ struct Main: View {
                 }.font(.callout)
                 TextField("会議名",text: Binding(get:{ s.current.title }, set:s.rename)).font(.system(size: 23,weight: .bold)).textFieldStyle(.plain)
             }
-            if s.recording || s.current.demo || s.importing || s.panel != nil {
+            if s.clickThrough {
+                Button("クリック透過を解除") { s.clickThrough = false }
+            } else if s.recording || s.current.demo || s.importing || s.panel != nil {
                 Button { s.overlay() } label: { Label(s.panel != nil ? "字幕を閉じる" : (s.current.demo ? "字幕プレビュー" : "字幕"),systemImage: "captions.bubble") }.help("共有画面に映る場合があります")
             }
             Button {
@@ -202,13 +215,14 @@ struct Main: View {
                 NSPasteboard.general.setString(s.current.markdown,forType: .string)
                 copied = true
                 Task { try? await Task.sleep(for: .seconds(1.6)); copied = false }
-            } label: { Label(copied ? "コピー済み" : "Markdown コピー",systemImage: copied ? "checkmark" : "doc.on.doc") }.controlSize(.large)
+            } label: { Label(copied ? "コピー済み" : "議事録コピー",systemImage: copied ? "checkmark" : "doc.on.doc") }.controlSize(.large)
+                .help("未マスクの議事録をMarkdownでコピーします")
             Menu {
-                ForEach(Output.allCases,id: \.self) { type in
+                Button("外部AI用に書き出す…",systemImage:"doc.text.magnifyingglass") { exportSnapshot = s.current }
+                Divider()
+                ForEach(Output.allCases.filter { $0 != .ai },id: \.self) { type in
                     Button(type.rawValue + "…") { export(type) }
                 }
-                Divider()
-                Button("AI用の依頼文と原文をコピー") { export(.ai, copy: true) }
             } label: { Label("書き出す",systemImage: "square.and.arrow.down") }.fixedSize().controlSize(.large)
             Menu {
                 ShareLink(item:s.current, preview: SharePreview(s.current.title)) { Text("共有…") }
@@ -217,19 +231,12 @@ struct Main: View {
             } label: { Image(systemName: "ellipsis.circle").font(.title2) }.menuStyle(.borderlessButton).fixedSize()
         }.padding(.horizontal,26).padding(.vertical,22)
     }
-    func export(_ type: Output, copy: Bool = false) {
+    func export(_ type: Output) {
         do {
             let content = try s.current.output(type)
-            if copy {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(content, forType: .string)
-                copied = true
-                Task { try? await Task.sleep(for:.seconds(1.6)); copied = false }
-                return
-            }
             let save = NSSavePanel()
             save.nameFieldStringValue = s.current.filename(type)
-            save.message = type == .ai ? "要約依頼と確定した発言のみ。外部AIへの送信は行いません。" : "現在の確定済みの内容を保存します。"
+            save.message = "確定済みの内容を保存します。個人情報はマスクされません。"
             if save.runModal() == .OK, let url = save.url {
                 try content.write(to:url,atomically:true,encoding:.utf8)
             }
@@ -286,7 +293,7 @@ struct Main: View {
             Image(systemName: l.source == "PC音声" ? "speaker.wave.2.fill" : (l.source == "マイク" ? "mic.fill" : "pencil")).foregroundStyle(c).frame(width: 30,height: 30).background(c.opacity(0.1),in: Circle())
             VStack(alignment: .leading,spacing: 7) {
                 HStack {
-                    Text(l.source).fontWeight(.semibold).foregroundStyle(c)
+                    Text(l.displaySource).fontWeight(.semibold).foregroundStyle(c).lineLimit(1).help(l.displaySource)
                     Text(stamp(l.seconds)).monospacedDigit().font(.caption).foregroundStyle(sub)
                     Spacer()
                     Menu {
@@ -295,12 +302,23 @@ struct Main: View {
                         }
                         Button("分類を外す") { setKind(l,nil) }
                         Button("発言を編集") { editing = l }
+                        if l.origin == nil && l.source != "メモ" {
+                            Button("話者を編集…") { editingSpeaker = l }
+                        }
                     } label: { Image(systemName: l.kind?.icon ?? "ellipsis").foregroundStyle(l.kind == nil ? sub : pine) }.menuStyle(.borderlessButton).fixedSize()
                 }
                 if l.origin != nil {
                     Button("引き継ぎ元の発言を見る") { origin = l }.buttonStyle(.link)
                 }
                 Text(l.text).font(.system(size: 14)).lineSpacing(5).textSelection(.enabled)
+                if let original = l.recognizedText, original != l.text {
+                    DisclosureGroup("辞書補正前の文") {
+                        Text(original).textSelection(.enabled)
+                        Button("元の文に戻す") {
+                            s.changeLine(l.id) { $0.text = original; $0.translation = ""; $0.recognizedText = nil }
+                        }
+                    }.font(.caption).foregroundStyle(sub)
+                }
                 if !l.translation.isEmpty { Text(l.translation).foregroundStyle(pine).textSelection(.enabled) }
             }
         }.padding(12).background(s.focus == l.id ? Color.yellow.opacity(0.18) : .clear,in: RoundedRectangle(cornerRadius: 12))
@@ -319,12 +337,22 @@ struct Main: View {
                     VStack(alignment: .leading,spacing: 22) {
                         VStack(alignment: .leading,spacing: 10) {
                             HStack {
-                                Label("会議の要点",systemImage: "sparkles").bold().foregroundStyle(pine)
+                                Label("AI要約",systemImage: "sparkles").bold().foregroundStyle(pine)
                                 Spacer()
+                                if s.aiAvailable {
+                                    Picker("要約の形式",selection:Binding(get:{ s.current.summaryMode },set:s.chooseSummary)) {
+                                        ForEach(SummaryTemplate.allCases.filter { $0 != .custom },id: \.self) {
+                                            Text($0.rawValue).tag($0)
+                                        }
+                                    }.labelsHidden().fixedSize().disabled(s.summarizing).help("形式を切り替えて要約を作り直す")
+                                }
                                 if s.summarizing { ProgressView().controlSize(.small).help("要約を更新しています") }
                                 else if s.aiAvailable { Button { s.summarize(refresh: true) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("要約を更新") }
                             }
                             Text(s.current.summary.isEmpty ? (s.aiAvailable ? "発言6件ごとと終了時に要約します。" : "AI要約には Apple Intelligence が必要です。下の分類はキーワードによる候補です。") : s.current.summary).lineSpacing(5).textSelection(.enabled)
+                            Button("外部AI用に書き出す…",systemImage:"doc.text.magnifyingglass") {
+                                exportSnapshot = s.current
+                            }.buttonStyle(.link).foregroundStyle(pine)
                         }.padding(16).background(pine.opacity(0.075),in: RoundedRectangle(cornerRadius: 13))
                         ForEach(Kind.allCases,id: \.self) { k in group(k) }
                         Text("自動分類は候補です。発言の右上から変更できます。").font(.caption).foregroundStyle(sub)
@@ -417,6 +445,9 @@ struct Main: View {
                 }
             }
             if file == nil { Toggle("開始と同時に半透明の字幕を表示",isOn: $s.showCaptions) }
+            if s.options.speakers || (s.options.enabled && !s.options.rules.isEmpty) {
+                Label("辞書 " + String(s.options.enabled ? s.options.rules.count : 0) + " 件  ・  話者推定 " + (s.options.speakers ? "オン" : "オフ"),systemImage:"book.closed").foregroundStyle(pine)
+            }
             if !s.current.demo && !s.current.open.isEmpty {
                 Text("「\(s.current.title)」から引き継ぐ宿題").font(.headline).lineLimit(1)
                 ScrollView {

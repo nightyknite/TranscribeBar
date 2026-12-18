@@ -8,7 +8,7 @@ struct Issue: LocalizedError {
     var errorDescription: String? { reason }
 }
 
-typealias Receive = @MainActor (String, String, Bool, Double, Double) -> Void
+typealias Receive = @MainActor (String, String, Bool, Double, Double, String?) -> Void
 
 // Each input owns a converter and is fed from one serial callback queue.
 class AudioFeed {
@@ -38,7 +38,7 @@ class AudioFeed {
         self.name = name
         self.format = format
     }
-    func feed(_ sample: CMSampleBuffer) throws {
+    func feed(_ sample: CMSampleBuffer, time:Double? = nil) throws {
         guard sample.isValid, sample.dataReadiness == .ready, sample.numSamples > 0,
               let description = sample.formatDescription else { return }
         let fmt = AVAudioFormat(cmAudioFormatDescription: description)
@@ -46,10 +46,10 @@ class AudioFeed {
             guard let pcm = AVAudioPCMBuffer(pcmFormat: fmt, bufferListNoCopy: list.unsafePointer),
                   pcm.frameCapacity >= sample.numSamples else { throw Issue("音声を読み取れません") }
             pcm.frameLength = AVAudioFrameCount(sample.numSamples)
-            try feed(pcm)
+            try feed(pcm,time:time)
         }
     }
-    func feed(_ buffer: AVAudioPCMBuffer) throws {
+    func feed(_ buffer: AVAudioPCMBuffer, time:Double? = nil) throws {
         if converter?.inputFormat != buffer.format {
             converter = AVAudioConverter(from: buffer.format, to: format)
         }
@@ -65,13 +65,53 @@ class AudioFeed {
         }
         if let error { throw error }
         measure(out)
-        if out.frameLength > 0 { try consume(out) }
+        if out.frameLength > 0 { try consume(out,time:time) }
     }
     // The level check uses this base class and never creates a speech analyzer.
-    func consume(_ buffer: AVAudioPCMBuffer) throws {}
+    func consume(_ buffer: AVAudioPCMBuffer, time:Double?) throws {}
+}
+
+// One recognizer result may span several turns. Prefer word timestamps and
+// use the result range when the installed model returns no timed runs.
+struct Utterance {
+    var text: String
+    var start: Double
+    var end: Double
+    static func split(_ result:SpeechTranscriber.Result) -> [Self] {
+        let fallback = Self(text:String(result.text.characters).trimmingCharacters(in:.whitespacesAndNewlines),
+                            start:result.range.start.seconds,end:result.range.end.seconds)
+        guard result.isFinal, fallback.start.isFinite, fallback.end.isFinite else { return [fallback] }
+        var parts = [Self]()
+        var text = ""
+        var first: Double?
+        var last: Double?
+        func flush() {
+            let clean = text.trimmingCharacters(in:.whitespacesAndNewlines)
+            if !clean.isEmpty { parts.append(Self(text:clean,start:first ?? fallback.start,end:last ?? fallback.end)) }
+            text = ""; first = nil; last = nil
+        }
+        for run in result.text.runs {
+            let token = String(result.text[run.range].characters)
+            if let range = run.audioTimeRange, range.start.seconds.isFinite, range.end.seconds.isFinite {
+                let from = range.start.seconds
+                if let last, from-last > 0.7 { flush() }
+                if first == nil { first = from }
+                last = range.end.seconds
+            }
+            text += token
+            if let tail = token.trimmingCharacters(in:.whitespacesAndNewlines).last {
+                let spaceAfter = token.last?.isWhitespace == true || result.text.characters[run.range.upperBound...].first?.isWhitespace == true
+                if "。！？!?".contains(tail) || (tail == "." && spaceAfter) { flush() }
+            }
+        }
+        flush()
+        return parts.isEmpty ? [fallback] : parts
+    }
 }
 
 final class Channel: AudioFeed {
+    let timeline = AudioTimeline()
+    var voices: VoiceGroups?
     let analyzer: SpeechAnalyzer
     let module: SpeechTranscriber
     let input = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
@@ -83,16 +123,23 @@ final class Channel: AudioFeed {
     }
     func start(_ receive: @escaping Receive, _ failed: @escaping @MainActor (String)->Void) async throws {
         try await analyzer.start(inputSequence: input.stream)
-        consumer = Task { [module, name] in
+        consumer = Task { [module, name, timeline, voices] in
             do {
                 for try await result in module.results {
-                    let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-                    await receive(name, text, result.isFinal, result.range.start.seconds, result.range.end.seconds)
+                    for part in Utterance.split(result) {
+                        var speaker: String?
+                        if let voices, result.isFinal, part.start.isFinite, part.end.isFinite {
+                            let pcm = timeline.samples(part.start, min(part.start+10.02,part.end))
+                            speaker = try? await voices.label(pcm,source:name)
+                        }
+                        await receive(name,part.text,result.isFinal,timeline.map(part.start),timeline.map(part.end,end:true),speaker)
+                    }
                 }
             } catch { await failed(error.localizedDescription) }
         }
     }
-    override func consume(_ out: AVAudioPCMBuffer) throws {
+    override func consume(_ out: AVAudioPCMBuffer, time:Double?) throws {
+        timeline.append(out,time:time,keep:voices != nil)
         if case .dropped = input.continuation.yield(AnalyzerInput(buffer: out)) {
             throw Issue("音声処理が追いつきませんでした")
         }
@@ -108,7 +155,7 @@ typealias Meter = @MainActor (String, Double) -> Void
 typealias CaptureMessage = @MainActor (String) -> Void
 
 protocol CaptureSession: AnyObject {
-    func start(mode: Int, language: String, receive: Receive?, meter: @escaping Meter,
+    func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?, meter: @escaping Meter,
                status: @escaping CaptureMessage) async throws
     func stop(discard: Bool) async
 }
@@ -119,9 +166,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     var stream: SCStream?
     var channels = [SCStreamOutputType:AudioFeed]()
     var tapped = false
+    private var epoch: Double?
     let failed: @MainActor (String)->Void
     init(_ failed: @escaping @MainActor (String)->Void) { self.failed = failed }
-    func start(mode: Int, language: String, receive: Receive?,
+    func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?,
                meter: @escaping @MainActor (String, Double)->Void,
                status: @escaping @MainActor (String)->Void) async throws {
         if mode != 2 { await status("マイクの許可を確認中…") }
@@ -139,6 +187,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
                 await status(name + "の認識を起動中…")
                 guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw Issue("認識用の音声形式がありません") }
                 let pipe = Channel(name, module, format)
+                pipe.voices = voices
                 try await pipe.start(receive, failed)
                 feed = pipe
             } else {
@@ -186,7 +235,14 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     func stream(_ stream: SCStream, didStopWithError error: Error) { report(error) }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let channel = channels[type] else { return }
-        do { try channel.feed(sample) } catch { report(error) }
+        do { try deliver(sample,to:channel) } catch { report(error) }
+    }
+    // Both ScreenCaptureKit outputs are delivered on the same serial queue.
+    func deliver(_ sample: CMSampleBuffer, to channel:AudioFeed) throws {
+        let pts = sample.presentationTimeStamp.seconds
+        if pts.isFinite && epoch == nil { epoch = pts }
+        let relative = epoch.map { max(0,pts-$0) }
+        try channel.feed(sample,time:pts.isFinite ? relative : nil)
     }
     func stop(discard: Bool = false) async {
         if tapped { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
@@ -212,15 +268,16 @@ func speechModule(_ language: String) async throws -> SpeechTranscriber {
     guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
         throw Issue("このMacで選択した言語を認識できません")
     }
-    let module = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+    let module = SpeechTranscriber(locale: locale, preset: .timeIndexedProgressiveTranscription)
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
         try await request.downloadAndInstall()
     }
     return module
 }
 
-func transcribeFile(_ url: URL, language: String, receive: @escaping Receive) async throws {
+func transcribeFile(_ url: URL, language: String, voices: VoiceGroups? = nil, receive: @escaping Receive) async throws {
     let file = try AVAudioFile(forReading: url)
+    let reference = voices == nil ? nil : try AVAudioFile(forReading:url)
     let module = try await speechModule(language)
     try Task.checkCancellation()
     let analyzer = SpeechAnalyzer(modules: [module])
@@ -228,8 +285,15 @@ func transcribeFile(_ url: URL, language: String, receive: @escaping Receive) as
         try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
         for try await result in module.results {
             try Task.checkCancellation()
-            let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
-            await receive("録音", text, result.isFinal, result.range.start.seconds, result.range.end.seconds)
+            for part in Utterance.split(result) {
+                var speaker: String?
+                if let voices, let reference, result.isFinal, part.start.isFinite, part.end.isFinite,
+                   let samples = try? AudioTimeline.read(reference,part.start,part.end) {
+                    speaker = try? await voices.label(samples,source:"録音")
+                }
+                try Task.checkCancellation()
+                await receive("録音",part.text,result.isFinal,part.start,part.end,speaker)
+            }
         }
     } onCancel: {
         Task { await analyzer.cancelAndFinishNow() }

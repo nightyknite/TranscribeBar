@@ -17,7 +17,15 @@ import Foundation
         print(meeting.markdown)
         precondition(meeting.title == "試験会議" && meeting.lines.count == 2)
         precondition(meeting.lines.allSatisfy { !$0.translation.isEmpty })
-        if s.aiAvailable { precondition(!meeting.summary.isEmpty) }
+        if s.aiAvailable {
+            precondition(meeting.summary.contains("【決定事項】") && meeting.summaryMode == .meeting)
+            s.chooseSummary(.seminar)
+            for _ in 0..<600 where s.summarizing { try await Task.sleep(for:.milliseconds(100)) }
+            await s.flush()
+            let alternate = Store(path:path).current
+            print(alternate.summary)
+            guard alternate.summaryMode == .seminar && SummaryTemplate.seminar.headings.contains(where:{ alternate.summary.contains("【" + $0 + "】") }) else { throw Issue(s.error) }
+        }
         precondition(meeting.open.count == 1 && meeting.carryForward([]).isEmpty)
         let copy = meeting.carryForward([meeting.open[0].id])
         precondition(copy.count == 1 && copy[0].id != meeting.open[0].id)

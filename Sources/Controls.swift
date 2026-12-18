@@ -105,6 +105,12 @@ struct BarMenu: View {
                 Toggle("開始時に字幕を表示", isOn: $s.showCaptions)
             }.disabled(!s.canQuickStart)
         }
+        if s.panel != nil {
+            Divider()
+            Toggle("字幕をクリック透過", isOn:$s.clickThrough)
+            Button("字幕の位置とサイズをリセット") { s.resetCaptionFrame() }
+            if !s.recording { Button("字幕を閉じる") { s.overlay() } }
+        }
         Divider()
         Button("メイン画面を開く") {
             if s.mini != nil { s.restoreMain() }

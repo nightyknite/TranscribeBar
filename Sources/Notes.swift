@@ -48,7 +48,15 @@ struct Line: Identifiable, Codable {
     var done = false
     var origin: UUID?
     var originLine: UUID?
-    var label: String { "\(stamp(seconds))  \(source)" }
+    var recognizedText: String?
+    var voiceID: String?
+    var speaker: String?
+    var speakerName: String? { speaker ?? voiceID }
+    var displaySource: String {
+        guard let speakerName else { return source }
+        return speakerName + (speaker == nil ? "（推定）" : "") + " · " + source
+    }
+    var label: String { "\(stamp(seconds))  \(displaySource)" }
 }
 struct Meeting: Identifiable, Codable {
     var id = UUID()
@@ -57,6 +65,7 @@ struct Meeting: Identifiable, Codable {
     var demo = false
     var lines = [Line]()
     var summary = ""
+    var summaryTemplate: String?
     var chat = [String]()
     var open: [Line] { lines.filter { $0.kind == .task && !$0.done } }
     func carryForward(_ ids: Set<UUID>) -> [Line] {

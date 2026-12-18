@@ -15,7 +15,8 @@ extension Store {
         let area = (mainWindow?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
         let rect = NSRect(x: resize ? area.midX-width/2 : area.maxX-width-24,
                           y: resize ? area.minY+55 : area.maxY-height-24,width:width,height:height)
-        let p = NSPanel(contentRect: rect, styleMask: resize ? [.borderless,.nonactivatingPanel,.resizable] : [.borderless,.nonactivatingPanel], backing:.buffered,defer:false)
+        let p = resize ? CaptionPanel(contentRect:rect, styleMask:[.borderless,.nonactivatingPanel,.resizable], backing:.buffered,defer:false)
+                       : NSPanel(contentRect:rect, styleMask:[.borderless,.nonactivatingPanel], backing:.buffered,defer:false)
         p.level = .floating
         p.isMovableByWindowBackground = true
         p.isOpaque = false
@@ -26,8 +27,9 @@ extension Store {
         let host = NSHostingView(rootView:view.preferredColorScheme(.dark))
         host.sizingOptions = []
         p.contentView = host
-        if resize { p.minSize = NSSize(width:410,height:155) }
-        p.setFrame(rect,display:true)
+        if let caption = p as? CaptionPanel {
+            caption.configure(style:subtitle, initial:rect)
+        } else { p.setFrame(rect,display:true) }
         p.orderFrontRegardless()
         return p
     }
@@ -47,8 +49,19 @@ extension Store {
         NSApp.activate(ignoringOtherApps:true)
     }
     func overlay() {
-        if let panel { panel.orderOut(nil); self.panel = nil; return }
-        panel = floating(Caption(s:self),width:690,height:211,resize:true)
+        if let panel {
+            clickThrough = false
+            panel.orderOut(nil)
+            panel.contentView = nil
+            self.panel = nil
+            return
+        }
+        panel = floating(Caption(s:self),width:690,height:subtitle.height,resize:true)
+    }
+    func resetCaptionFrame() {
+        clickThrough = false
+        let area = (mainWindow?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        (panel as? CaptionPanel)?.restore(in:area)
     }
 }
 
@@ -123,53 +136,5 @@ struct Mini: View {
             .background(ink.opacity(0.97),in:RoundedRectangle(cornerRadius:18))
             .foregroundStyle(.white)
             .onChange(of:s.error) { if !s.error.isEmpty { s.restoreMain() } }
-    }
-}
-
-struct Caption: View {
-    let s: Store
-    @AppStorage("subtitleOpacity") var opacity = 0.72
-    @AppStorage("subtitleSize") var size = 18.0
-    var body: some View {
-        VStack(spacing:10) {
-            HStack(spacing:12) {
-                Image(systemName:"captions.bubble.fill").foregroundStyle(.mint)
-                Text(s.current.demo ? "字幕プレビュー" : s.paused ? "一時停止中" : "ライブ字幕").font(.headline)
-                Spacer()
-                Button { size = max(13,size-2) } label: { Image(systemName:"textformat.size.smaller") }.help("文字を小さく")
-                Button { size = min(36,size+2) } label: { Image(systemName:"textformat.size.larger") }.help("文字を大きく")
-                Image(systemName:"circle.lefthalf.filled")
-                Slider(value:$opacity,in:0.2...1).frame(width:96).tint(.mint).accessibilityLabel("背景の濃さ")
-                Button { s.overlay() } label: { Image(systemName:"xmark.circle.fill").font(.title3) }.accessibilityLabel("字幕を閉じる")
-            }
-            Divider()
-            ScrollViewReader { reader in
-                ScrollView {
-                    VStack(alignment:.leading,spacing:8) {
-                        ForEach(s.current.lines.suffix(10).filter { $0.origin == nil && $0.source != "メモ" }) { l in
-                            line(l.source,l.text,l.translation)
-                        }
-                        ForEach(s.draft.keys.sorted(),id:\.self) { key in
-                            line(key,s.draft[key] ?? "","")
-                        }
-                        if s.draft.isEmpty && !s.current.lines.contains(where: { $0.origin == nil && $0.source != "メモ" }) { Text(s.paused ? "再開すると字幕が表示されます" : "音声を待っています…") }
-                        Color.clear.frame(height:1).id("bottom")
-                    }.frame(maxWidth:.infinity,alignment:.leading)
-                }.defaultScrollAnchor(.bottom)
-                    .onChange(of:s.caption) { reader.scrollTo("bottom") }
-                    .onChange(of:s.current.lines.last?.id) { reader.scrollTo("bottom") }
-                    .onChange(of:s.translating) { reader.scrollTo("bottom") }
-            }
-        }.buttonStyle(.plain).foregroundStyle(.white).padding(16)
-            .background(Color.black.opacity(opacity),in:RoundedRectangle(cornerRadius:18))
-    }
-    func line(_ name:String,_ text:String,_ translation:String) -> some View {
-        HStack(alignment:.firstTextBaseline,spacing:10) {
-            Text(name).font(.caption.bold()).foregroundStyle(name == "マイク" ? Color.mint : Color.cyan)
-            VStack(alignment:.leading,spacing:4) {
-                Text(text).font(.system(size:size,weight:.medium))
-                if !translation.isEmpty { Text(translation).font(.system(size:size-1)).foregroundStyle(.mint) }
-            }
-        }.shadow(radius:2)
     }
 }

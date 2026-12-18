@@ -25,7 +25,7 @@ import FoundationModels
         let fmt = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module])!
         let ch = Channel("test",module,fmt)
         var result = ""
-        try await ch.start({ _,text,final,_,_ in if final { result += text } }, { print($0) })
+        try await ch.start({ _,text,final,_,_,_ in if final { result += text } }, { print($0) })
         while file.framePosition < file.length {
             let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,frameCapacity: 1024)!
             try file.read(into: buffer)
