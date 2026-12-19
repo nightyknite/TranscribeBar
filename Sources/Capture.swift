@@ -8,6 +8,26 @@ struct Issue: LocalizedError {
     var errorDescription: String? { reason }
 }
 
+enum AudioAccess: String, CaseIterable, LocalizedError {
+    case microphone = "マイク"
+    case system = "PC音声"
+
+    static func denied(_ error:Error) -> AudioAccess? {
+        if let access = error as? AudioAccess { return access }
+        let cause = error as NSError
+        guard cause.domain == SCStreamError.errorDomain,
+              cause.code == SCStreamError.Code.userDeclined.rawValue else { return nil }
+        return .system
+    }
+
+    var errorDescription:String? {
+        switch self {
+        case .system: return "PC音声を取得できません。システム設定の「プライバシーとセキュリティ」→「画面収録とシステムオーディオ録音」でTranscribeBarを許可し、アプリを終了して開き直してください。"
+        case .microphone: return "マイクを使用できません。システム設定の「プライバシーとセキュリティ」→「マイク」でTranscribeBarを許可してください。"
+        }
+    }
+}
+
 typealias Receive = @MainActor (String, String, Bool, Double, Double, String?) -> Void
 
 // Each input owns a converter and is fed from one serial callback queue.
@@ -121,7 +141,7 @@ final class Channel: AudioFeed {
         analyzer = SpeechAnalyzer(modules: [module])
         super.init(name, format)
     }
-    func start(_ receive: @escaping Receive, _ failed: @escaping @MainActor (String)->Void) async throws {
+    func start(_ receive: @escaping Receive, _ failed: @escaping CaptureFailure) async throws {
         try await analyzer.start(inputSequence: input.stream)
         consumer = Task { [module, name, timeline, voices] in
             do {
@@ -135,7 +155,7 @@ final class Channel: AudioFeed {
                         await receive(name,part.text,result.isFinal,timeline.map(part.start),timeline.map(part.end,end:true),speaker)
                     }
                 }
-            } catch { await failed(error.localizedDescription) }
+            } catch { await failed(error) }
         }
     }
     override func consume(_ out: AVAudioPCMBuffer, time:Double?) throws {
@@ -153,6 +173,14 @@ final class Channel: AudioFeed {
 
 typealias Meter = @MainActor (String, Double) -> Void
 typealias CaptureMessage = @MainActor (String) -> Void
+typealias CaptureFailure = @MainActor (Error) -> Void
+
+enum SpeechEngine: String, CaseIterable {
+    case apple = "Apple標準"
+    #if WHISPER
+    case whisper = "Whisper Small"
+    #endif
+}
 
 protocol CaptureSession: AnyObject {
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?, meter: @escaping Meter,
@@ -167,20 +195,51 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     var channels = [SCStreamOutputType:AudioFeed]()
     var tapped = false
     private var epoch: Double?
-    let failed: @MainActor (String)->Void
-    init(_ failed: @escaping @MainActor (String)->Void) { self.failed = failed }
+    let failed: CaptureFailure
+    let recognizer: SpeechEngine
+    init(recognizer: SpeechEngine = .apple, _ failed: @escaping CaptureFailure) {
+        self.recognizer = recognizer
+        self.failed = failed
+    }
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?,
                meter: @escaping @MainActor (String, Double)->Void,
                status: @escaping @MainActor (String)->Void) async throws {
         if mode != 2 { await status("マイクの許可を確認中…") }
         try Task.checkCancellation()
-        if mode != 2, !(await AVCaptureDevice.requestAccess(for: .audio)) { throw Issue("システム設定でマイクを許可してください") }
+        if mode != 2, !(await AVCaptureDevice.requestAccess(for: .audio)) { throw AudioAccess.microphone }
+        // Request the display only for PC audio, before downloading or starting any analyzers.
+        let display:SCDisplay?
+        if mode == 0 { display = nil }
+        else {
+            try Task.checkCancellation()
+            await status("PC音声の収録許可を確認中…")
+            guard let first = try await SCShareableContent.current.displays.first else {
+                throw Issue("PC音声を取得するディスプレイが見つかりません。")
+            }
+            display = first
+        }
+        #if WHISPER
+        var decoder: WhisperDecoder?
+        if receive != nil && recognizer == .whisper {
+            await status("Whisperを準備中…")
+            decoder = try await WhisperDecoder.load(language)
+        }
+        #endif
         for type in [SCStreamOutputType.microphone, .audio] {
             if (type == .microphone && mode == 2) || (type == .audio && mode == 0) { continue }
             try Task.checkCancellation()
             let name = type == .audio ? "PC音声" : "マイク"
             let feed: AudioFeed
             if let receive {
+                #if WHISPER
+                if let decoder {
+                    let output = WhisperOutput(decoder: decoder, name: name, voices: voices, receive: receive)
+                    let pipe = try WhisperChannel(output, failed: failed)
+                    pipe.meter = meter
+                    channels[type] = pipe
+                    continue
+                }
+                #endif
                 await status("認識モデルを準備中…")
                 let module = try await speechModule(language)
                 try Task.checkCancellation()
@@ -209,10 +268,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             }
             tapped = true
             try engine.start()
-        } else {
-            await status("画面収録の許可を確認中…")
-            try Task.checkCancellation()
-            guard let display = try await SCShareableContent.current.displays.first else { throw Issue("画面収録の権限を確認してください") }
+        } else if let display {
             try Task.checkCancellation()
             await status("PC音声を起動中…")
             let config = SCStreamConfiguration()
@@ -231,7 +287,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             try await s.startCapture()
         }
     }
-    func report(_ error: Error) { Task { @MainActor in failed(error.localizedDescription) } }
+    func report(_ error: Error) { Task { @MainActor in failed(error) } }
     func stream(_ stream: SCStream, didStopWithError error: Error) { report(error) }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let channel = channels[type] else { return }
@@ -252,6 +308,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             await withCheckedContinuation { done in queue.async { done.resume() } }
             self.stream = nil
         }
+        #if WHISPER
+        for case let pipe as WhisperChannel in channels.values { await pipe.finish(discard: discard) }
+        #endif
         for case let channel as Channel in channels.values {
             if discard {
                 channel.input.continuation.finish()
@@ -275,7 +334,15 @@ func speechModule(_ language: String) async throws -> SpeechTranscriber {
     return module
 }
 
-func transcribeFile(_ url: URL, language: String, voices: VoiceGroups? = nil, receive: @escaping Receive) async throws {
+func transcribeFile(_ url: URL, language: String, voices: VoiceGroups? = nil,
+                    recognizer: SpeechEngine = .apple, receive: @escaping Receive) async throws {
+    #if WHISPER
+    if recognizer == .whisper {
+        let decoder = try await WhisperDecoder.load(language)
+        try await WhisperOutput(decoder: decoder, name: "録音", voices: voices, receive: receive).transcribe(url)
+        return
+    }
+    #endif
     let file = try AVAudioFile(forReading: url)
     let reference = voices == nil ? nil : try AVAudioFile(forReading:url)
     let module = try await speechModule(language)

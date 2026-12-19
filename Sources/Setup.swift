@@ -2,14 +2,15 @@ import SwiftUI
 import AVFoundation
 import CoreGraphics
 
-enum AudioAccess: String, CaseIterable {
-    case microphone = "マイク"
-    case system = "PC音声"
+extension AudioAccess {
     var icon:String { self == .microphone ? "mic.fill" : "speaker.wave.2.fill" }
     var explanation:String {
         self == .microphone ? "対面の会話や自分の声を拾います。" : "会議アプリや動画の再生音を拾います。通知音も含まれます。"
     }
     var settings:String { self == .microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture" }
+    @MainActor @discardableResult func openSettings() -> Bool {
+        NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.preference.security?" + settings)!)
+    }
     func needed(_ mode:Int) -> Bool { mode == 1 || (self == .microphone ? mode == 0 : mode == 2) }
 
     enum Status: String {
@@ -161,8 +162,7 @@ struct SetupGuide:View {
                     }
                     Button("システム設定を開く") {
                         guard preview == nil else { return }
-                        let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?" + item.settings)!
-                        if !NSWorkspace.shared.open(url) {
+                        if !item.openSettings() {
                             message = "システム設定の「プライバシーとセキュリティ」から権限を確認してください。"
                         }
                     }.buttonStyle(.link).font(.callout).disabled(requesting != nil)

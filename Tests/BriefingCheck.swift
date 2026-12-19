@@ -48,6 +48,17 @@ import Foundation
         let split = LocalSummary.format(["予算は1.5万円。予算は15万円。",repeated,""],headings:SummaryTemplate.meeting.headings,meeting:true)
         precondition(split.contains("1.5万円") && split.contains("15万円"))
         precondition(split.hasSuffix("【決定事項】\n来週に決定しました。\n\n【次の行動・未解決事項】\n月曜までに資料を作成します。"))
+        let pending = ["担当は未決定です。","山田さんに決定しましょう。","担当者は田中さんに決定しましたか？",
+                       "営業部に決定していません。","予算は仮決定です。","サポートチームに担当をお願いする予定です。"]
+        precondition(!pending.contains(where: Kind.explicitDecision))
+        let confirmed = Line(source:"PC音声",seconds:76,text:"開始日は来週火曜に決定しました。")
+        let records = pending.map { Line(source:"マイク",seconds:1,text:$0) } + [
+            confirmed, Line(source:"メモ",seconds:1,text:"佐藤さんに決定しました。"),
+            Line(source:"引継ぎ・過去",seconds:2,text:"前の担当に確定しました。")]
+        let quotes = LocalSummary.evidence(records, previous:[], topic:999, followUp:1)
+        precondition(quotes.filter { $0.section == 1 }.map(\.id) == [confirmed.id])
+        precondition(quotes.allSatisfy { q in records.contains { $0.isSpeech && $0.id == q.id && $0.text == q.text } })
+        precondition(LocalSummary.evidence([confirmed],previous:quotes,topic:1,followUp:0).count == quotes.count)
         let long = Line(source:"録音",seconds:17,text:String(repeating:"音",count:3000))
         let chunks = LocalSummary.chunks([long][...])
         precondition(chunks.count == 3 && chunks.allSatisfy { $0.count <= 1050 && $0.hasPrefix("[00:17") })

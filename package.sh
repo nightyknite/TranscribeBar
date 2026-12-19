@@ -24,10 +24,10 @@ trap 'rm -rf -- "$work"' EXIT
 stage="$work/contents"
 app="$stage/TranscribeBar.app"
 image="$work/$base.dmg"
-# Copy only the three shipping files. Never bundle caches or local app data.
+# Use an explicit resource list. Never bundle caches or local app data.
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
-cp build/TranscribeBar.icns "$app/Contents/Resources/"
+cp "build/$version/TranscribeBar.app/Contents/Resources/"{TranscribeBar.icns,ggml-small-q5_1.bin,Whisper-LICENSE.txt,whisper.cpp-LICENSE.txt} "$app/Contents/Resources/"
 cp "build/$version/TranscribeBar.app/Contents/MacOS/TranscribeBar" "$app/Contents/MacOS/"
 ln -s /Applications "$stage/Applications"
 if [[ "$mode" == release ]]; then

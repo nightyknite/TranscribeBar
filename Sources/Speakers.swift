@@ -41,15 +41,93 @@ enum SpeakerModel {
     }
 }
 
-// One actor per meeting. Embeddings are kept in memory only, scoped to each input.
-actor VoiceGroups {
-    private let model: MLModel
+// Keep ambiguous turns unlabelled. A low score can start a new group only
+// when enough voice audio is available to serve as its first example.
+struct SpeakerClusters {
     private struct Group {
         var source: String
         var center: [Float]
-        var count: Int
+        var count = 1
     }
+
     private var groups = [Group]()
+
+    mutating func label(_ embedding: [Float], source: String, canEnroll: Bool) -> String? {
+        let voice = Self.normalized(embedding)
+        guard !voice.isEmpty else { return nil }
+        var best: Int?
+        var first: Float = -1
+        var second: Float = -1
+        for (index, group) in groups.enumerated() where group.source == source && group.center.count == voice.count {
+            let score = zip(group.center,voice).reduce(Float.zero) { $0 + $1.0 * $1.1 }
+            if score > first {
+                second = first
+                first = score
+                best = index
+            } else {
+                second = max(second,score)
+            }
+        }
+        let index: Int
+        if first < 0.36 {
+            guard canEnroll, groups.count < 12 else { return nil }
+            index = groups.count
+            groups.append(Group(source:source,center:voice))
+        } else {
+            let minimum: Float = canEnroll ? 0.48 : 0.60
+            guard let best, first >= minimum, first - second >= 0.08 else { return nil }
+            index = best
+            if canEnroll && first >= 0.58 && first - second >= 0.12 {
+                let weight = Float(min(12,groups[index].count))
+                groups[index].center = Self.normalized(zip(groups[index].center,voice).map { $0 * weight + $1 })
+                groups[index].count += 1
+            }
+        }
+        return "話者" + String(UnicodeScalar(65+index)!)
+    }
+
+    private static func normalized(_ values: [Float]) -> [Float] {
+        let norm = sqrt(values.reduce(Float.zero) { $0 + $1*$1 })
+        guard norm.isFinite, norm > 0 else { return [] }
+        return values.map { $0 / norm }
+    }
+}
+
+// Trim surrounding silence and count active frames before repeating the audio.
+// Long pauses must not qualify a short acknowledgement as a new speaker.
+struct SpeakerSample {
+    let waveform: ArraySlice<Float>
+    let canEnroll: Bool
+
+    init?(_ samples: [Float], length: Int) {
+        let available = samples.prefix(length)
+        let frameSize = 320
+        var first: Int?
+        var last = 0
+        var active = 0
+        for start in stride(from:0,to:available.count,by:frameSize) {
+            let end = min(start+frameSize,available.count)
+            var low: Float = 1
+            var high: Float = -1
+            for sample in available[start..<end] {
+                low = min(low,sample)
+                high = max(high,sample)
+            }
+            guard high-low >= 0.008 else { continue }
+            if first == nil { first = start }
+            last = end
+            active += end-start
+        }
+        guard let first, active >= 9600 else { return nil }
+        waveform = available[max(0,first-640)..<min(available.count,last+640)]
+        canEnroll = last-first >= 24000 && active >= 17600
+    }
+}
+
+// One actor per meeting. Embeddings stay in memory and match only within each input.
+actor VoiceGroups {
+    private let model: MLModel
+    private var clusters = SpeakerClusters()
     private init(model:MLModel) { self.model = model }
     static func load(from package:URL = SpeakerModel.location) async throws -> VoiceGroups {
         try SpeakerModel.verify(package)
@@ -60,43 +138,24 @@ actor VoiceGroups {
         let model = try MLModel(contentsOf:compiled,configuration:config)
         return VoiceGroups(model:model)
     }
-    private func normalized(_ v:[Float]) -> [Float] {
-        let norm = sqrt(v.reduce(Float.zero) { $0 + $1*$1 })
-        return norm > 0 ? v.map { $0/norm } : []
-    }
+
     func label(_ samples:[Float], source:String) throws -> String? {
-        guard samples.count >= 16000, samples.contains(where:{ abs($0) > 0.003 }) else { return nil }
         let n = 160320
+        guard let sample = SpeakerSample(samples,length:n) else { return nil }
         let audio = try MLMultiArray(shape:[1,NSNumber(value:n)], dataType:.float32)
         let dest = audio.dataPointer.assumingMemoryBound(to:Float.self)
-        // Repeat shorter phrases to fill the fixed-length waveform.
-        samples.withUnsafeBufferPointer { buf in
+        // Repeat the trimmed excerpt to fill the input expected by the model.
+        sample.waveform.withUnsafeBufferPointer { buf in
+            guard let start = buf.baseAddress else { return }
             for i in stride(from:0,to:n,by:buf.count) {
-                dest.advanced(by:i).update(from:buf.baseAddress!,count:min(buf.count,n-i))
+                dest.advanced(by:i).update(from:start,count:min(buf.count,n-i))
             }
         }
         let input = try MLDictionaryFeatureProvider(dictionary:["audio":audio])
         guard let output = try model.prediction(from:input).featureValue(for:"embedding")?.multiArrayValue else {
             throw Issue("話者モデルの出力を取得できません。")
         }
-        let v = normalized((0..<output.count).map { output[$0].floatValue })
-        guard !v.isEmpty else { return nil }
-        var score:Float = -1
-        var best = 0
-        for i in groups.indices where groups[i].source == source {
-            let similarity = zip(groups[i].center,v).reduce(Float.zero) { $0 + $1.0 * $1.1 }
-            if similarity > score { score = similarity; best = i }
-        }
-        if score < 0.42 {
-            guard samples.count >= 24000, groups.count < 12 else { return nil }
-            best = groups.count
-            groups.append(Group(source:source,center:v,count:1))
-        } else if score > 0.55 {
-            let weight = Float(min(12,groups[best].count))
-            groups[best].center = normalized(zip(groups[best].center,v).map { $0 * weight + $1 })
-            groups[best].count += 1
-        }
-        return "話者" + String(UnicodeScalar(65+best)!)
+        return clusters.label((0..<output.count).map { output[$0].floatValue }, source:source, canEnroll:sample.canEnroll)
     }
 }
 

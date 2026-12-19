@@ -1,0 +1,146 @@
+import AVFoundation
+
+@main struct WhisperCheck {
+    static func clean(_ input: String) -> [Character] { input.filter { $0.isLetter || $0.isNumber }.map { $0 } }
+    static func edits(_ a: [Character], _ b: [Character]) -> Int {
+        var row = Array(0...b.count)
+        for (i,x) in a.enumerated() {
+            var next = [i+1]
+            for (j,y) in b.enumerated() {
+                next.append(min(row[j+1]+1, next[j]+1, row[j]+(x == y ? 0 : 1)))
+            }
+            row = next
+        }
+        return row[b.count]
+    }
+    @MainActor static func main() async throws {
+        let root = URL.currentDirectory().appending(path: "build")
+        let clips = [
+            ("whisper/sample","次回の会議は火曜日に決定しました。月曜日までに資料を作成します。"),
+            ("whisper/remote","金曜日の午後に資料を提出します。次の打ち合わせはいつですか。"),
+            ("whisper/third","新製品の発売日は来週の水曜日です。問い合わせの担当者はまだ決まっていません。"),
+            ("whisper/fourth","開発チームと営業チームで進捗を確認してから、予算の見直しについて相談しましょう。"),
+            ("whisper/fast","四半期ごとの売上高と営業利益を集計して、経営企画部に提出してください。"),
+            ("whisper/terms","見積書の有効期限と発注書の送付先は、経理担当の佐藤さんに確認中です。")
+        ]
+        let folder = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let path = folder.appending(path:"meetings.json")
+        let store = Store(path:path)
+        store.options = RecognitionOptions(UserDefaults(suiteName:UUID().uuidString)!)
+        precondition(store.recognizer == .apple)
+        store.recognizer = .whisper
+        await store.start("Whisperテスト",file:root.appending(path:clips[0].0 + ".aiff"))
+        for _ in 0..<900 where store.busy || store.summarizing { try await Task.sleep(for:.milliseconds(100)) }
+        await store.flush()
+        guard store.error.isEmpty && !store.busy && !store.summarizing else { throw Issue(store.error) }
+        let saved = Store(path:path).current
+        print("Saved transcript", saved.transcript, saved.summary)
+        precondition(saved.speech.count == 2 && saved.speech.first?.kind == .decision && saved.open.count == 1)
+        precondition(saved.speech[1].seconds > saved.speech[0].seconds)
+        if store.aiAvailable {
+            guard let quotes = saved.summaryQuotes, !quotes.isEmpty else { throw Issue(store.summaryProblem?.message ?? "Missing quotes") }
+            precondition(quotes.contains { $0.section == 1 })
+            precondition(quotes.allSatisfy { quote in saved.lines.contains { $0.id == quote.id && $0.text == quote.text } })
+        }
+        var window = WhisperWindow(file: false)
+        let signal = [Float](repeating: 0.1, count: 16000 * 9) + [Float](repeating: 0, count: 18000)
+        var chunks = window.append(signal)
+        chunks += window.append([], finish: true)
+        precondition(chunks.count == 3 && chunks[1].0 == 8 && chunks.flatMap { $0.1 } == signal)
+        let decoder = try await WhisperDecoder.load("ja-JP", model: root.appending(path:"whisper/" + WhisperDecoder.modelName))
+        let empty = try await decoder.recognize([Float](repeating: 0, count: 32000))
+        precondition(empty.isEmpty)
+        // Short pauses immediately before the deadline should win over a cut
+        // inside the next phrase, including when audio arrives in small buffers.
+        for (file, limit) in [(false,8),(true,24)] {
+            let pause = (limit * 16000) - 9600
+            let samples = [Float](repeating:0.05,count:pause)
+                + [Float](repeating:0,count:3200) + [Float](repeating:0.1,count:18000)
+            var split = WhisperWindow(file:file)
+            var separated = [(Double,[Float])]()
+            for start in stride(from:0,to:samples.count,by:677) {
+                separated += split.append(Array(samples[start..<min(samples.count,start+677)]))
+            }
+            separated += split.append([],finish:true)
+            precondition(separated[0].1.count == pause+1600)
+            precondition(separated[1].0 == Double(pause+1600)/16000)
+            precondition(separated.flatMap { $0.1 } == samples)
+        }
+
+        func fixture(_ name: String) throws -> [Float] {
+            let file = try AVAudioFile(forReading:root.appending(path:name + ".aiff"))
+            let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:UInt32(file.length))!
+            try file.read(into:buffer)
+            let pcm = AudioTimeline.mono(buffer)
+            let first = pcm.firstIndex { abs($0) > 0.007 }!
+            let last = pcm.lastIndex { abs($0) > 0.007 }!
+            return Array(pcm[max(0,first-320)...min(pcm.count-1,last+320)])
+        }
+        let before = try fixture(clips[3].0)
+        let after = try fixture(clips[4].0)
+        let reference = clean(clips[3].1 + clips[4].1)
+        var fixedErrors = 0
+        var pauseErrors = 0
+        for gapEnds in [7.58,7.67,7.76] {
+            let start = Int(gapEnds * 16000) - before.count - 3200
+            precondition(start >= 0)
+            let pcm = [Float](repeating:0,count:start) + before + [Float](repeating:0,count:3200) + after
+            let fixed = [Array(pcm[..<128000]),Array(pcm[128000...])]
+            var splitter = WhisperWindow(file:false)
+            let adaptive = splitter.append(pcm,finish:true)
+            var old = ""
+            var updated = ""
+            for block in fixed { old += try await decoder.recognize(block).map(\.text).joined() }
+            for (_,block) in adaptive { updated += try await decoder.recognize(block).map(\.text).joined() }
+            let oldCount = edits(reference,clean(old))
+            let updatedCount = edits(reference,clean(updated))
+            fixedErrors += oldCount
+            pauseErrors += updatedCount
+            print("Boundary comparison",gapEnds,oldCount,updatedCount,old,updated)
+        }
+        precondition(pauseErrors <= fixedErrors)
+        print("Boundary errors",fixedErrors,"→",pauseErrors,"out of",reference.count * 3,"characters")
+
+        var errors = [Error]()
+        var live = [String:String]()
+        var feeds = [WhisperChannel]()
+        for (index, name) in ["マイク","PC音声"].enumerated() {
+            let output = WhisperOutput(decoder: decoder, name: name, voices: nil) { source, text, final, start, end, _ in
+                precondition(final && start >= Double(index) && end > start)
+                live[source,default: ""] += text
+            }
+            let feed = try WhisperChannel(output) { errors.append($0) }
+            feeds.append(feed)
+            let file = try AVAudioFile(forReading: root.appending(path: clips[index].0+".aiff"))
+            let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:1024)!
+            while file.framePosition < file.length {
+                let time = Double(index) + Double(file.framePosition)/file.processingFormat.sampleRate
+                try file.read(into:buffer)
+                try feed.feed(buffer, time: time)
+            }
+        }
+        for feed in feeds { await feed.finish(discard:false) }
+        print("Live feeds:",live)
+        precondition(errors.count == 0 && live["マイク"]?.contains("火曜") == true && live["PC音声"]?.contains("金曜") == true)
+        for engine in [SpeechEngine.whisper, .apple] {
+            var total = 0, distance = 0
+            for (name,expected) in clips {
+                let url = root.appending(path: name + ".aiff")
+                var result = ""
+                try await transcribeFile(url, language:"ja-JP", recognizer:engine) { _,text,final,start,end,_ in
+                    if final {
+                        precondition(start >= 0 && end > start)
+                        result += text
+                    }
+                }
+                precondition(!result.isEmpty)
+                let count = edits(clean(expected), clean(result))
+                print(engine.rawValue, name, count, result)
+                total += clean(expected).count
+                distance += count
+            }
+            print(engine.rawValue,"edits",distance,"reference characters",total)
+        }
+    }
+}

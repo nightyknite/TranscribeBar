@@ -99,6 +99,11 @@ struct BarMenu: View {
                     Text("マイク＋PC音声").tag(1)
                     Text("PC音声").tag(2)
                 }
+                #if WHISPER
+                Picker("音声認識", selection: $s.recognizer) {
+                    ForEach(SpeechEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                #endif
                 Picker("発話", selection: $s.language) {
                     ForEach(languages.keys.sorted(), id: \.self) { key in Text(languages[key]!).tag(key) }
                 }
@@ -144,6 +149,9 @@ struct BarMenu: View {
         if UserDefaults.standard.bool(forKey: "globalShortcuts") {
             store.shortcuts.setEnabled(true, store: store)
         }
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        OllamaRuntime.shared.stop()
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

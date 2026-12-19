@@ -61,9 +61,12 @@ struct Main: View {
     @State var name = ""
     @State var note = ""
     @State var question = ""
+    @State private var chatScope = ChatScope.meeting
+    @FocusState private var editingQuestion: Bool
     @State var editing: Line?
     @State var editingSpeaker: Line?
     @State var showRecognition = false
+    @State private var showAISettings = false
     @State var carry = Set<UUID>()
     @State var file: URL?
     @State var origin: Line?
@@ -112,6 +115,7 @@ struct Main: View {
         .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
         .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
         .sheet(item:$exportSnapshot) { snapshot in AIExportSheet(meeting:snapshot) }
+        .sheet(isPresented:$showAISettings) { AISettings(store:s) }
         .sheet(isPresented:$showRecognition) { RecognitionSettings(options:s.options) }
         .sheet(isPresented:$library,onDismiss:{ search = "" }) {
             LibraryView(store:s, filter:LibraryFilter(query:search))
@@ -140,9 +144,13 @@ struct Main: View {
             Button("削除",role: .destructive) { s.remove() }
         }
         .alert("TranscribeBar",isPresented: Binding(get: { !s.error.isEmpty },set: { if !$0 { s.error = "" } })) {
+            if let access = s.errorAccess {
+                Button("システム設定を開く") { access.openSettings() }
+                Button("このアプリをFinderで表示") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+            }
             Button("閉じる") { s.error = "" }
         } message: { Text(s.error) }
-        .onChange(of: s.selected) { note = ""; question = ""; follow = s.focus == nil }
+        .onChange(of: s.selected) { note = ""; question = ""; chatScope = .meeting; follow = s.focus == nil }
     }
     var sidebar: some View {
         VStack(alignment: .leading,spacing: 15) {
@@ -206,6 +214,14 @@ struct Main: View {
                     }.foregroundStyle(pine).padding(9).background(pine.opacity(0.08),in:RoundedRectangle(cornerRadius:9))
                 }.buttonStyle(.plain).keyboardShortcut("f")
             }
+            Button { showAISettings = true } label: {
+                HStack(spacing:6) {
+                    Label("AI設定",systemImage:"sparkles").fixedSize()
+                    Spacer(minLength:4)
+                    Text(s.ai.ollama?.model ?? "Apple").font(.caption).lineLimit(1).truncationMode(.middle)
+                    Image(systemName:"chevron.right").font(.caption2)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).foregroundStyle(pine).disabled(s.aiBusy).help(s.ai.name)
             Text("会議履歴").font(.caption.bold()).foregroundStyle(sub)
             ScrollView {
                 VStack(spacing: 4) {
@@ -243,6 +259,9 @@ struct Main: View {
                 HStack {
                     if s.current.demo { Text("サンプル").foregroundStyle(pine).bold() }
                     if s.busy { Text(s.phase).foregroundStyle(.red).bold() }
+                    if s.generatingTitle {
+                        ProgressView().controlSize(.small).accessibilityLabel("会議名を作成中")
+                    }
                     if s.recording { RecordingTime(s:s) }
                     else { Text(s.current.date.formatted()).foregroundStyle(sub) }
                 }.font(.callout)
@@ -399,7 +418,23 @@ struct Main: View {
                                 if s.summarizing { ProgressView().controlSize(.small).help("要約を更新しています") }
                                 else if s.aiAvailable { Button { s.summarize(refresh: true) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.plain).help("要約を更新") }
                             }
-                            Text(s.current.summary.isEmpty ? (s.aiAvailable ? "発言6件ごとと終了時に要約します。" : "AI要約には Apple Intelligence が必要です。下の分類はキーワードによる候補です。") : s.current.summary).lineSpacing(5).textSelection(.enabled)
+                            if let problem = s.summaryProblem {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label(problem.pauseAutomaticSummary ? "自動要約を一時停止中" : "要約を更新できませんでした", systemImage: "info.circle").bold()
+                                    Text(problem.message + " 文字起こしはそのまま確認できます。")
+                                    if s.aiAvailable {
+                                        Button("要約をやり直す") { s.summarize(refresh: true) }.buttonStyle(.link)
+                                    }
+                                }.font(.callout).fixedSize(horizontal: false, vertical: true)
+                                if !s.current.summary.isEmpty { Text("前回の要約").font(.caption).foregroundStyle(sub) }
+                            }
+                            if let quotes = s.current.summaryQuotes, !quotes.isEmpty {
+                                summarySources(quotes)
+                            } else if !s.current.summary.isEmpty {
+                                Text(s.current.summary).lineSpacing(5).textSelection(.enabled)
+                            } else if s.summaryProblem == nil {
+                                Text(s.aiAvailable ? "発言6件ごとと終了時に要約します。" : "「AI設定」で利用するAIを選んでください。下の分類はキーワードによる候補です。")
+                            }
                             Button("外部AI用に書き出す…",systemImage:"doc.text.magnifyingglass") {
                                 exportSnapshot = s.current
                             }.buttonStyle(.link).foregroundStyle(pine)
@@ -410,6 +445,29 @@ struct Main: View {
                 }
             } else { chat }
         }.background(mist.opacity(0.48))
+    }
+    private func jumpToLine(_ id: UUID) {
+        if s.focus == id { s.focus = nil; Task { @MainActor in s.focus = id } }
+        else { s.focus = id }
+    }
+    private func summarySources(_ quotes: [SummaryQuote]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("発言の抜粋です。時刻を押すと原文に移動します。").font(.caption).foregroundStyle(sub)
+            ForEach(SummaryTemplate.meeting.headings.indices, id: \.self) { index in
+                let rows = quotes.filter { $0.section == index }
+                if !rows.isEmpty {
+                    Text(SummaryTemplate.meeting.headings[index]).font(.headline)
+                    ForEach(rows) { quote in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Button(stamp(quote.seconds)) { jumpToLine(quote.id) }
+                                .buttonStyle(.link).font(.callout.monospacedDigit()).fixedSize()
+                                .help("元の発言に移動")
+                            Text(quote.text).lineSpacing(3).textSelection(.enabled)
+                        }
+                    }
+                }
+            }
+        }
     }
     @ViewBuilder func group(_ k: Kind) -> some View {
         let items = s.current.lines.filter { $0.kind == k }
@@ -430,8 +488,7 @@ struct Main: View {
                             } label: { Image(systemName: l.done ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(blue) }.buttonStyle(.plain)
                         }
                         Button {
-                            if s.focus == l.id { s.focus = nil; Task { @MainActor in s.focus = l.id } }
-                            else { s.focus = l.id }
+                            jumpToLine(l.id)
                         } label: {
                             VStack(alignment: .leading,spacing: 9) {
                                 Text(l.text).lineSpacing(4).strikethrough(l.done && k == .task).multilineTextAlignment(.leading)
@@ -443,17 +500,54 @@ struct Main: View {
             }
         }
     }
+    private func chatReferences(_ ids: [UUID]) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            ForEach(ids.indices,id: \.self) { n in
+                if let line = s.current.lines.first(where:{ $0.id == ids[n] }) {
+                    Button { jumpToLine(line.id) } label: {
+                        VStack(alignment:.leading,spacing:3) {
+                            Text("[\(n+1)]  \(line.label)").font(.caption.bold())
+                            Text(line.text).foregroundStyle(ink).lineLimit(3).multilineTextAlignment(.leading)
+                        }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help("現在の発言に移動")
+                }
+            }
+        }.padding(.top,6)
+    }
     var chat: some View {
-        VStack(alignment: .leading,spacing: 12) {
-            Text(s.aiAvailable ? "この会議の要約と直近の発言を参照します。" : "システム設定で Apple Intelligence を有効にしてください。").foregroundStyle(sub)
+        let cannotAsk = !s.aiAvailable || s.aiBusy || (chatScope == .summary && s.current.summary.isEmpty)
+        return VStack(alignment: .leading,spacing: 12) {
+            if s.aiAvailable {
+                Picker("参照範囲", selection: $chatScope) {
+                    ForEach(ChatScope.allCases, id: \.self) { scope in
+                        Text(scope.rawValue).tag(scope).disabled(scope == .summary && s.current.summary.isEmpty)
+                    }
+                }
+                if chatScope == .meeting {
+                    Text("会議全体から関連する発言を最大6件選びます。").font(.callout).foregroundStyle(sub)
+                } else if chatScope == .question {
+                    Text("会議の内容を含めず、入力した質問だけで回答します。").font(.callout).foregroundStyle(sub)
+                } else if chatScope == .summary && s.current.summary.isEmpty {
+                    Text("要約がありません。参照範囲を変更してください。").font(.callout).foregroundStyle(sub)
+                }
+            } else {
+                Text("「AI設定」で利用するAIを選んでください。").foregroundStyle(sub)
+            }
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading) {
                         ForEach(s.current.chat.indices,id: \.self) { i in
-                            Text(s.current.chat[i]).textSelection(.enabled).padding(12)
+                            VStack(alignment:.leading,spacing:8) {
+                                Text(s.current.chat[i]).textSelection(.enabled)
+                                if let ids = s.current.chatSources?[i], !ids.isEmpty {
+                                    DisclosureGroup("参照した発言（" + String(ids.count) + "件）") {
+                                        chatReferences(ids)
+                                    }.font(.callout).foregroundStyle(pine)
+                                }
+                            }.padding(12)
                                 .background(s.chatFocus == i ? Color.yellow.opacity(0.18) : .white,in: RoundedRectangle(cornerRadius: 12)).id(i)
                         }
-                        if s.aiBusy { ProgressView().controlSize(.small) }
+                        if s.answeringHere { ProgressView().controlSize(.small) }
                     }.frame(maxWidth: .infinity,alignment: .leading)
                 }.onChange(of:s.libraryJump,initial:true) {
                     if let index = s.chatFocus { reader.scrollTo(index,anchor:.center) }
@@ -461,26 +555,46 @@ struct Main: View {
                     if s.chatFocus == nil { reader.scrollTo(s.current.chat.count-1) }
                 }
             }
-            Button("次に確認すべきことは？") { s.ask("次に確認すべきことは？") }
-            Button("次の発言を提案") { s.ask("次の発言を一文で提案してください") }
+            if let failure = s.chatFailure {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("回答できませんでした", systemImage: "info.circle").bold()
+                    Text(failure.reason + " 質問や参照範囲を見直してください。")
+                    Button("質問を編集") {
+                        question = failure.question
+                        editingQuestion = true
+                    }.buttonStyle(.link).disabled(!question.isEmpty)
+                }.font(.callout).fixedSize(horizontal: false, vertical: true)
+                    .padding(12).background(pine.opacity(0.075), in: RoundedRectangle(cornerRadius: 12))
+            }
+            if chatScope != .question {
+                Button("次に確認すべきことは？") { s.ask("次に確認すべきことは？", scope: chatScope) }.disabled(cannotAsk)
+                Button("次の発言を提案") { s.ask("次の発言を一文で提案してください", scope: chatScope) }.disabled(cannotAsk)
+            }
+            if question.count > 300 { Text("質問は300文字以内にしてください。").foregroundStyle(.red).font(.caption) }
             HStack {
-                TextField("この会議について質問",text: $question).onSubmit(send)
+                TextField(chatScope == .question ? "質問を入力" : "この会議について質問",text: $question)
+                    .focused($editingQuestion).onSubmit(send)
                 Button(action: send) { Image(systemName: "arrow.up") }
-            }.controlSize(.large)
-        }.disabled(!s.aiAvailable || s.aiBusy).padding(18)
+                    .accessibilityLabel("質問を送信")
+                    .disabled(question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || question.count > 300)
+            }.controlSize(.large).disabled(cannotAsk)
+        }.padding(18)
     }
-    func send() { s.ask(question); question = "" }
+    func send() { if s.ask(question, scope: chatScope) { question = "" } }
     var settings: some View {
         VStack(alignment: .leading,spacing: 18) {
             Text(file == nil ? "新しい会議" : "録音を文字起こし").font(.title.bold())
             if let file { Label(file.lastPathComponent,systemImage: "waveform").lineLimit(1) }
             TextField("会議名（任意）",text: $name).controlSize(.large)
+            if file == nil && s.automaticTitles && s.aiAvailable {
+                Text("空欄のまま収録すると、終了後にAIが会議名を付けます。").font(.caption).foregroundStyle(sub)
+            }
             if file == nil {
                 Picker("音声",selection: $s.mode) {
                     Text("対面・マイク").tag(0)
                     Text("マイク ＋ PC音声").tag(1)
                     Text("PC音声のみ").tag(2)
-                }.pickerStyle(.segmented).disabled(s.checking)
+                }.pickerStyle(.segmented).disabled(s.checking).onChange(of:s.mode) { s.checkMessage = "" }
                 HStack {
                     Button(s.checking ? "確認を停止" : "音量を確認（15秒）") {
                         if s.checking { s.cancelCheck(); s.checkMessage = "" }
@@ -488,6 +602,9 @@ struct Main: View {
                     }
                     if s.checking { Meters(s:s) }
                     Text(s.checkMessage.isEmpty && !s.checking ? "確認中は文字起こしも保存もしません" : s.checkMessage).font(.caption).foregroundStyle(sub).lineLimit(3)
+                    if let access = s.checkAccess {
+                        Button("設定を開く") { access.openSettings() }.buttonStyle(.link)
+                    }
                 }
             }
             HStack {
@@ -499,6 +616,16 @@ struct Main: View {
                     ForEach(languages.keys.sorted(),id: \.self) { key in Text(languages[key]!).tag(key) }
                 }
             }
+            #if WHISPER
+            VStack(alignment: .leading, spacing: 6) {
+                Picker("音声認識", selection: $s.recognizer) {
+                    ForEach(SpeechEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
+                Text(s.recognizer == .apple ? "入力に合わせて認識途中の字幕も表示します。" :
+                     (file == nil ? "発話の区切りや約8秒ごとに処理します。字幕は確定後に表示します。" : "同梱の多言語モデルで録音を区切って処理します。"))
+                    .font(.caption).foregroundStyle(sub).fixedSize(horizontal: false, vertical: true)
+            }
+            #endif
             if file == nil { Toggle("開始と同時に半透明の字幕を表示",isOn: $s.showCaptions) }
             if s.options.speakers || (s.options.enabled && !s.options.rules.isEmpty) {
                 Label("辞書 " + String(s.options.enabled ? s.options.rules.count : 0) + " 件  ・  話者推定 " + (s.options.speakers ? "オン" : "オフ"),systemImage:"book.closed").foregroundStyle(pine)
@@ -517,7 +644,7 @@ struct Main: View {
             }
             Divider()
             Label("文字起こしはこのMacで処理します", systemImage: "lock.fill").foregroundStyle(pine).bold()
-            Text("参加者の同意を得て利用してください。アプリは音声を保存しません。初回は認識モデルを取得します。翻訳には両言語のダウンロードが必要です。").lineSpacing(4)
+            Text("参加者の同意を得て利用してください。アプリは音声を保存しません。Apple標準は初回にモデルを取得する場合があります。翻訳には両言語のダウンロードが必要です。").lineSpacing(4)
             if file == nil {
                 if s.mode != 0 { Text("PC音声にはYouTubeや通知など、このMacの再生音が含まれます。画面とシステムオーディオの収録権限が必要です。").foregroundStyle(.orange) }
                 Text("画面を閉じても収録は続きます。メニューバーから終了できます。画面共有には字幕が映る場合があります。").foregroundStyle(sub)

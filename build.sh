@@ -16,8 +16,12 @@ if [[ ! -f build/TranscribeBar.icns || Tools/Icon.swift -nt build/TranscribeBar.
 fi
 cp build/TranscribeBar.icns "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
+source Tools/whisper.sh
+cp "$model" "$app/Contents/Resources/"
+cp "$src/LICENSE" "$app/Contents/Resources/whisper.cpp-LICENSE.txt"
+cp Tools/Whisper-LICENSE.txt "$app/Contents/Resources/"
 swiftc -swift-version 5 -target arm64-apple-macos26.0 -module-cache-path "$PWD/build/cache" \
-    "$optimization" Sources/*.swift -o "$app/Contents/MacOS/TranscribeBar"
+    "$optimization" "${whisper_flags[@]}" Sources/*.swift -o "$app/Contents/MacOS/TranscribeBar"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 printf 'Built %s\n' "$app"

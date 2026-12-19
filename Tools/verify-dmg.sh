@@ -22,6 +22,8 @@ app="$mount/TranscribeBar.app"
 [[ $(readlink "$mount/Applications") == /Applications ]]
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]]
 [[ -s "$app/Contents/Resources/TranscribeBar.icns" ]]
+[[ -s "$app/Contents/Resources/Whisper-LICENSE.txt" && -s "$app/Contents/Resources/whisper.cpp-LICENSE.txt" ]]
+echo "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  $app/Contents/Resources/ggml-small-q5_1.bin" | shasum -a 256 -c -
 [[ -x "$app/Contents/MacOS/TranscribeBar" ]]
 lipo "$app/Contents/MacOS/TranscribeBar" -verify_arch arm64
 codesign --verify --strict --verbose "$app"

@@ -96,6 +96,12 @@ struct Mini: View {
                 if s.live { Meters(s:s) }
                 else if !s.busy {
                     Menu(languages[s.language] ?? "発話") {
+                        #if WHISPER
+                        Picker("音声認識", selection: $s.recognizer) {
+                            ForEach(SpeechEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }
+                        Divider()
+                        #endif
                         ForEach(languages.keys.sorted(),id:\.self) { key in
                             Button(languages[key]!) { s.language = key }
                         }

@@ -247,7 +247,7 @@ struct LibraryView: View {
                     Button("質問する") { requesting = true }.buttonStyle(Solid()).disabled(!canAsk).opacity(canAsk ? 1 : 0.45)
                 }
             }.controlSize(.large)
-            Text(!store.aiAvailable ? "横断AIを使うには Apple Intelligence を有効にしてください。" :
+            Text(!store.aiAvailable ? "サイドバーの「AI設定」で利用するAIを選んでください。" :
                     question.count > 300 ? "質問は300文字以内にしてください。" :
                     "対象から最大8件の発言を抜粋してMac上で回答します。発言と照合してください。質問と回答は保存しません。")
                 .foregroundStyle(sub).font(.callout)
@@ -286,12 +286,12 @@ struct LibraryView: View {
             let records = try await withTaskCancellationHandler { try await job.value } onCancel:{ job.cancel() }
             try Task.checkCancellation()
             sources = records
-            let result = try await LibraryAnswer.answer(prompt,sources:records)
+            let result = try await LibraryAnswer.answer(prompt,sources:records,ollama:store.ai.ollama)
             try Task.checkCancellation()
             response = result
         } catch {
             if Task.isCancelled { return }
-            problem = "回答できませんでした。発言の抜粋も確認してください。 " + error.localizedDescription
+            problem = "回答できませんでした。" + AIProblem.describe(error).message + (sources.isEmpty ? "" : " 発言の抜粋を確認してください。")
         }
         requesting = false
     }

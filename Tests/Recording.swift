@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import AVFoundation
+import ScreenCaptureKit
 
 final class MockCapture: CaptureSession {
     let fail: Bool
@@ -10,7 +11,9 @@ final class MockCapture: CaptureSession {
     var final = ""
     var stopped: Bool?
     var input = -1
+    var startupError:Error?
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?, meter: @escaping Meter, status: @escaping CaptureMessage) async throws {
+        if let startupError { throw startupError }
         if fail { throw Issue("起動失敗") }
         if delay { try await Task.sleep(for: .seconds(10)) }
         input = mode
@@ -31,7 +34,7 @@ final class MockCapture: CaptureSession {
         await s.flush()
         let baseline = s.meetings.count
         var sessions = [MockCapture]()
-        var interrupt: CaptureMessage?
+        var interrupt: CaptureFailure?
         var fail = false, delay = false
         s.makeCapture = { failure in
             interrupt = failure
@@ -105,7 +108,7 @@ final class MockCapture: CaptureSession {
         await s.start("音声入力の中断")
         let interrupted = s.selected
         sessions.last?.final = "中断直前。"
-        interrupt?("テスト用の入力切断")
+        interrupt?(Issue("テスト用の入力切断"))
         for _ in 0..<300 where !s.paused { try await Task.sleep(for:.milliseconds(10)) }
         guard s.paused, s.current.lines.last?.text == "中断直前。", s.error.contains("入力切断") else { throw Issue("Interruption failed: " + s.phase + ", " + s.error + ", " + s.current.transcript) }
         s.error = ""
@@ -115,6 +118,44 @@ final class MockCapture: CaptureSession {
         let afterStop = Store(path:path)
         precondition(afterStop.recovered.isEmpty && afterStop.current.id == interrupted)
         print("Capture interruption, resume and clean shutdown OK")
+        let denied = NSError(domain:SCStreamError.errorDomain,code:SCStreamError.Code.userDeclined.rawValue,
+                             userInfo:[NSLocalizedDescriptionKey:"TCC denied"])
+        precondition(AudioAccess.denied(NSError(domain:"Unrelated",code:denied.code)) == nil)
+        precondition(AudioAccess.denied(NSError(domain:denied.domain,code:SCStreamError.Code.failedToStart.rawValue)) == nil)
+        await s.start("収録中に許可が失われた場合")
+        let recordingID = s.selected
+        sessions.last?.final = "最後の発言。"
+        interrupt?(denied)
+        for _ in 0..<300 where !s.paused { try await Task.sleep(for:.milliseconds(10)) }
+        precondition(s.paused && s.errorAccess == .system && s.current.lines.last?.text == "最後の発言。")
+        s.error = ""
+        await s.togglePause()
+        precondition(s.live && s.selected == recordingID && s.errorAccess == nil)
+        await s.stop()
+        precondition(Store(path:path).current.lines.last?.text == "最後の発言。")
+        print("Permission loss pauses capture, preserves last line and resumes the same meeting OK")
+        let before = s.meetings.count
+        let selected = s.selected
+        for (failure,access) in [(denied as Error,AudioAccess.system),(AudioAccess.microphone as Error,.microphone)] {
+            s.makeCapture = { _ in
+                let mock = MockCapture(fail:false,delay:false)
+                mock.startupError = failure
+                return mock
+            }
+            s.checkInput()
+            for _ in 0..<100 where s.checking { try await Task.sleep(for:.milliseconds(5)) }
+            precondition(s.checkAccess == access && s.checkMessage.contains(access.rawValue))
+            await s.endCheck()
+            precondition(s.checkAccess == nil)
+            await s.start("拒否のテスト")
+            await s.flush()
+            precondition(!s.busy && s.errorAccess == access && s.error.contains("システム設定") && !s.error.contains("TCC"))
+            precondition(s.selected == selected && s.meetings.count == before && Store(path:path).meetings.count == before)
+            s.error = ""
+            precondition(s.errorAccess == nil)
+        }
+        print("ScreenCaptureKit and mic denials mapped, level check and history preserved OK")
+        try await titles()
         if CommandLine.arguments.contains("--timeout") {
             let before = restored.meetings.count
             restored.makeCapture = { _ in MockCapture(fail:false, delay:false) }
@@ -151,4 +192,81 @@ final class MockCapture: CaptureSession {
             print("Hotkey registration, dispatch and repeat suppression OK")
         }
     }
+    @MainActor static func titles() async throws {
+        let suite = "TranscribeBar.TitleTest." + UUID().uuidString
+        let folder = FileManager.default.temporaryDirectory.appending(path:suite)
+        let defaults = UserDefaults(suiteName:suite)!
+        defer {
+            defaults.removePersistentDomain(forName:suite)
+            try? FileManager.default.removeItem(at:folder)
+        }
+        let path = folder.appending(path:"meetings.json")
+        let store = Store(path:path,defaults:defaults)
+        store.ai.available = { true }
+        store.ai.summarize = { _,_,_ in .init(text:"要約") }
+        let transcript = "秋の先行公開の日程と営業チーム向けの資料配布について確認します。"
+        var generationCount = 0
+        store.ai.title = { excerpt in
+            precondition(excerpt == transcript)
+            generationCount += 1
+            return "秋の先行公開と営業資料の準備"
+        }
+        store.makeCapture = { _ in
+            let capture = MockCapture(fail:false,delay:false)
+            capture.final = transcript
+            return capture
+        }
+        func waitForTitle() async throws {
+            for _ in 0..<200 where store.generatingTitle { try await Task.sleep(for:.milliseconds(10)) }
+            precondition(!store.generatingTitle)
+            await store.flush()
+        }
+        let note = Line(source:"メモ",seconds:0,text:"タイトルに含めない手入力メモ")
+        let speech = Line(source:"マイク",seconds:1,text:transcript)
+        precondition(MeetingTitle.prompt([note,speech]) == transcript && MeetingTitle.prompt([note]) == nil)
+        precondition(MeetingTitle.clean("不明") == nil && MeetingTitle.clean("会議名\n追加行") == nil)
+
+        await store.start(" ")
+        await store.togglePause()
+        precondition(generationCount == 0 && !store.generatingTitle)
+        await store.stop()
+        try await waitForTitle()
+        precondition(generationCount == 1 && Store(path:path,defaults:defaults).current.title == "秋の先行公開と営業資料の準備")
+        await store.start("手入力の名前")
+        await store.stop()
+        precondition(!store.generatingTitle && store.current.title == "手入力の名前")
+
+        var reply: CheckedContinuation<String,Never>?
+        store.ai.title = { _ in await withCheckedContinuation { reply = $0 } }
+        await store.start("")
+        await store.stop()
+        for _ in 0..<200 where reply == nil { try await Task.sleep(for:.milliseconds(10)) }
+        guard let reply else { throw Issue("Expected an in-flight title request") }
+        store.rename("編集した名前")
+        reply.resume(returning:"遅れて届いた会議名")
+        try await waitForTitle()
+        precondition(Store(path:path,defaults:defaults).current.title == "編集した名前")
+
+        store.ai.title = { _ in throw Issue("生成失敗") }
+        await store.start("")
+        let original = store.current.title
+        await store.stop()
+        try await waitForTitle()
+        precondition(store.current.title == original && store.error.isEmpty)
+        store.automaticTitles = false
+        await store.start("")
+        await store.stop()
+        precondition(!store.generatingTitle && !Store(path:path,defaults:defaults).automaticTitles)
+        print("Automatic titles after finalization, manual edits, failure fallback and opt-out OK")
+
+        if CommandLine.arguments.contains("--title-model") || CommandLine.arguments.contains("--ollama-title-model") {
+            let ollama = CommandLine.arguments.contains("--ollama-title-model") ? Ollama(Ollama.recommended) : nil
+            let engine = MeetingAI(ollama:ollama)
+            guard engine.available() else { throw Issue("AI model unavailable") }
+            let value = try await engine.title(MeetingTitle.prompt(Meeting.example.lines)!)
+            guard let title = MeetingTitle.clean(value), title.contains("公開") else { throw Issue("Unexpected generated title: " + value) }
+            print(engine.name, title)
+        }
+    }
+
 }

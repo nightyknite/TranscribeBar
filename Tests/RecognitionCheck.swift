@@ -27,10 +27,38 @@ import Foundation
         clock.append(pcm,time:5.25,keep:false)
         precondition(clock.map(2,end:true) == 2.25 && clock.map(2) == 5.25 && clock.samples(0,2).isEmpty)
         print("Dictionary, time offsets and gaps OK")
+        let pulse = (0..<32000).map { Float($0.isMultiple(of:2) ? 0.02 : -0.02) }
+        let silence = [Float](repeating:0,count:16000)
+        let short = SpeakerSample(silence + pulse.prefix(12800) + silence, length:160320)
+        precondition(SpeakerSample(silence + [0.1] + silence,length:160320) == nil)
+        precondition(short?.canEnroll == false && short?.waveform.count == 14080)
+        precondition(SpeakerSample(silence + pulse + silence,length:160320)?.canEnroll == true)
+        var clusters = SpeakerClusters()
+        precondition(clusters.label([1,0,0],source:"マイク",canEnroll:false) == nil)
+        precondition(clusters.label([1,0,0],source:"マイク",canEnroll:true) == "話者A")
+        precondition(clusters.label([0.42,0.91,0],source:"マイク",canEnroll:true) == nil)
+        precondition(clusters.label([0,1,0],source:"マイク",canEnroll:true) == "話者B")
+        precondition(clusters.label([0.70,0.71,0],source:"マイク",canEnroll:true) == nil)
+        precondition(clusters.label([1,0,0],source:"マイク",canEnroll:false) == "話者A")
+        precondition(clusters.label([1,0,0],source:"PC音声",canEnroll:true) == "話者C")
+        precondition(clusters.label([.nan,0,0],source:"マイク",canEnroll:true) == nil)
+        print("Speech duration, ambiguous labels, short turns and source isolation OK")
         if CommandLine.arguments.count < 4 { return }
         let package = root.appending(path:SpeakerModel.name)
         if CommandLine.arguments[1] == "--download" { try await SpeakerModel.install(at:package) }
         else { try FileManager.default.copyItem(at:URL(fileURLWithPath:CommandLine.arguments[1]),to:package) }
+        if CommandLine.arguments.count > 4 {
+            let voices = try await VoiceGroups.load(from:package)
+            var labels = [String?]()
+            for (index, argument) in CommandLine.arguments[2...4].enumerated() {
+                let source = try AVAudioFile(forReading:URL(fileURLWithPath:argument))
+                let waveform = try AudioTimeline.read(source,0,10)
+                let audio = index == 2 ? silence + waveform.map { $0 * 0.55 } + silence : waveform
+                labels.append(try await voices.label(audio,source:"録音"))
+            }
+            print("Distinct phrases, quieter return and silence padding:",labels)
+            precondition(labels[0] != nil && labels[1] != nil && labels[0] != labels[1] && labels[0] == labels[2])
+        }
         let mix = root.appending(path:"mix.wav")
         do {
             let output = try AVAudioFile(forWriting:mix, settings:format.settings)

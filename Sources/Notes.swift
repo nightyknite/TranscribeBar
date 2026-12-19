@@ -24,11 +24,19 @@ enum Kind: String, CaseIterable, Codable {
         if !last.isEmpty { result.append(last) }
         return result
     }
+    static func explicitDecision(_ text: String) -> Bool {
+        let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !["?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
+                "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら",
+                "要確認","仮決定","仮合意"," not ","never ","pending"].contains(where:t.contains) else { return false }
+        return t.range(of: #"(決定|確定|合意)(しました|します|した|です|となりました|となった)?[。！!\.\s]*$|決まりました[。！!\s]*$|^(we|the team) (have |has )?(agreed to|agreed on|decided to|decided on) "#, options:.regularExpression) != nil
+    }
     static func detect(_ text: String) -> Self? {
         let t = text.lowercased()
-        if ["？","?","要確認","未定","未確定","未解決","pending"].contains(where: t.contains) { return .question }
+        if ["？","?","要確認","未定","未確定","未解決","未決定","決まっていません","決定していません","未合意","pending"].contains(where: t.contains) { return .question }
+        if explicitDecision(t) { return .decision }
         if ["までに","担当します","お願いします","対応します","todo","will ","i’ll","i'll"].contains(where: t.contains) { return .task }
-        if ["決定","確定","合意","にします","で進め","decided","agreed"].contains(where: t.contains) { return .decision }
+        if ["にします。","で進めます。"].contains(where:t.hasSuffix) { return .decision }
         return nil
     }
 }
@@ -58,6 +66,13 @@ struct Line: Identifiable, Codable {
     }
     var label: String { "\(stamp(seconds))  \(displaySource)" }
 }
+struct SummaryQuote: Identifiable, Codable {
+    let id: UUID
+    let section: Int
+    let seconds: Double
+    let text: String
+}
+
 struct Meeting: Identifiable, Codable {
     var id = UUID()
     var title: String
@@ -66,7 +81,9 @@ struct Meeting: Identifiable, Codable {
     var lines = [Line]()
     var summary = ""
     var summaryTemplate: String?
+    var summaryQuotes: [SummaryQuote]?
     var chat = [String]()
+    var chatSources: [Int:[UUID]]?
     var folder: String?
     var tags: [String]?
     var open: [Line] { lines.filter { $0.kind == .task && !$0.done } }
