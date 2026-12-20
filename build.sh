@@ -15,6 +15,7 @@ if [[ ! -f build/TranscribeBar.icns || Tools/Icon.swift -nt build/TranscribeBar.
     iconutil --convert icns --output build/TranscribeBar.icns build/TranscribeBar.iconset
 fi
 cp build/TranscribeBar.icns "$app/Contents/Resources/"
+cp LICENSE PRIVACY.md TERMS.md SECURITY.md THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/"
 source Tools/whisper.sh
 cp "$model" "$app/Contents/Resources/"

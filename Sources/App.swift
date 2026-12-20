@@ -103,10 +103,9 @@ struct Main: View {
                         canvas.frame(minWidth:330,idealWidth:370,maxWidth:400)
                     }
                 } else {
-                    Picker("表示",selection:$s.tab) {
+                    Picker("表示",selection:Binding(get:{ s.tab == 0 ? 0 : 2 },set:{ s.tab = $0 })) {
                         Text("文字起こし").tag(0)
                         Text("要約").tag(2)
-                        Text("AIチャット").tag(1)
                     }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                         .frame(maxWidth:420).padding(.vertical,12)
                     if s.tab == 0 { timeline } else { canvas }
@@ -465,12 +464,17 @@ struct Main: View {
     }
     var canvas: some View {
         VStack(spacing: 0) {
-            if sideBySide {
-                Picker("表示",selection:Binding(get:{ s.tab == 1 ? 1 : 2 },set:{ s.tab = $0 })) {
-                    Text("要約").tag(2)
-                    Text("AIチャット").tag(1)
-                }.labelsHidden().pickerStyle(.segmented).controlSize(.large).padding(18)
-            }
+            HStack {
+                if s.tab == 1 {
+                    Button("要約に戻る",systemImage:"chevron.left") { s.tab = 2 }
+                    Spacer()
+                    Text("AIチャット").bold()
+                } else {
+                    if sideBySide { Text("要約").font(.headline) }
+                    Spacer()
+                    Button("この会議に質問する",systemImage:"bubble.left") { s.tab = 1 }
+                }
+            }.padding(.horizontal,20).padding(.vertical,12)
             if s.tab != 1 {
                 ScrollView {
                     VStack(alignment: .leading,spacing: 22) {

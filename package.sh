@@ -5,15 +5,32 @@ cd "$(dirname "$0")"
 version=$(plutil -extract CFBundleShortVersionString raw -o - Info.plist)
 mode=${1:-local}
 base="TranscribeBar-$version-arm64"
+check_release() {
+    local identities
+    identities=$(security find-identity -v -p codesigning)
+    if [[ "$identities" != *'"Developer ID Application: '* ]]; then
+        echo 'No valid Developer ID Application signing identity was found in the Mac keychain.' >&2
+        return 2
+    fi
+    if [[ "${DEVELOPER_ID:-}" != "Developer ID Application: "* ]] ||
+        ! grep -F -- "\"$DEVELOPER_ID\"" <<< "$identities" >/dev/null; then
+        echo 'Set DEVELOPER_ID to the full name of a valid Developer ID Application identity.' >&2
+        return 2
+    fi
+    if [[ -z "${NOTARY_PROFILE:-}" ]]; then
+        echo 'Set NOTARY_PROFILE to the name of the notarytool credentials in the keychain.' >&2
+        return 2
+    fi
+    if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" --output-format json >/dev/null; then
+        echo 'The notarytool profile could not authenticate. Check the keychain profile and Apple service connection.' >&2
+        return 2
+    fi
+}
 case "$mode" in
     local) base="$base-local" ;;
-    release)
-        : "${DEVELOPER_ID:?Set DEVELOPER_ID to the Developer ID Application identity}"
-        : "${NOTARY_PROFILE:?Set NOTARY_PROFILE to the notarytool keychain profile}"
-        [[ "$DEVELOPER_ID" == "Developer ID Application: "* ]] || { echo "Developer ID Application identity required" >&2; exit 2; }
-        security find-identity -v -p codesigning | grep -F "\"$DEVELOPER_ID\"" >/dev/null || { echo "Signing identity unavailable" >&2; exit 2; }
-        ;;
-    *) echo "Usage: bash package.sh [local|release]" >&2; exit 2 ;;
+    check-release) check_release; echo 'Signing identity and notarytool profile verified.'; exit ;;
+    release) check_release ;;
+    *) echo "Usage: bash package.sh [local|check-release|release]" >&2; exit 2 ;;
 esac
 
 bash build.sh package
@@ -27,7 +44,7 @@ image="$work/$base.dmg"
 # Use an explicit resource list. Never bundle caches or local app data.
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
-cp "build/$version/TranscribeBar.app/Contents/Resources/"{TranscribeBar.icns,ggml-small-q5_1.bin,Whisper-LICENSE.txt,whisper.cpp-LICENSE.txt} "$app/Contents/Resources/"
+cp "build/$version/TranscribeBar.app/Contents/Resources/"{TranscribeBar.icns,ggml-small-q5_1.bin,Whisper-LICENSE.txt,whisper.cpp-LICENSE.txt,LICENSE,PRIVACY.md,TERMS.md,SECURITY.md,THIRD_PARTY_NOTICES.md} "$app/Contents/Resources/"
 cp "build/$version/TranscribeBar.app/Contents/MacOS/TranscribeBar" "$app/Contents/MacOS/"
 ln -s /Applications "$stage/Applications"
 if [[ "$mode" == release ]]; then
@@ -39,9 +56,26 @@ codesign --verify --strict --verbose "$app"
 hdiutil create -fs HFS+ -srcfolder "$stage" -volname "TranscribeBar $version" -format UDZO "$image"
 if [[ "$mode" == release ]]; then
     codesign --timestamp --sign "$DEVELOPER_ID" "$image"
-    xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait --output-format plist > "$work/submission.plist"
-    plutil -p "$work/submission.plist"
-    [[ $(plutil -extract status raw -o - "$work/submission.plist") == Accepted ]] || exit 1
+    submission="$work/submission.plist"
+    submit_status=0
+    xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait --output-format plist > "$submission" || submit_status=$?
+    status=$(plutil -extract status raw -o - "$submission" 2>/dev/null || true)
+    if [[ "$submit_status" -ne 0 || "$status" != Accepted ]]; then
+        if [[ -s "$submission" ]]; then
+            report=$(mktemp "$out/notarization.XXXXXXXX")
+            cp "$submission" "$report"
+            printf 'Submission result: %s\n' "$report" >&2
+            submission_id=$(plutil -extract id raw -o - "$submission" 2>/dev/null || true)
+            if [[ "$status" == Invalid && -n "$submission_id" ]]; then
+                if xcrun notarytool log "$submission_id" --keychain-profile "$NOTARY_PROFILE" "$work/notarization.json"; then
+                    cp "$work/notarization.json" "$report.json"
+                    printf 'Apple notarization log: %s.json\n' "$report" >&2
+                fi
+            fi
+        fi
+        echo 'Notarization did not complete successfully. No new distribution DMG was exported.' >&2
+        exit 1
+    fi
     xcrun stapler staple "$image"
     xcrun stapler validate "$image"
     codesign --verify --verbose "$image"

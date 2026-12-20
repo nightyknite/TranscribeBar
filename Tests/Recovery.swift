@@ -97,12 +97,26 @@ private final class FakeInput: CaptureSession {
         for n in 0..<count {
             let item = Line(source:n%2 == 0 ? "マイク" : "PC音声",seconds:Double(n*3),text:"発言 \(n)")
             retry.insertLines([item],at:n)
-            if n%100 == 0 { await Task.yield() }
+            if (n + 1) % 1200 == 0 {
+                // Simulate a save boundary at each hour without using real audio.
+                await retry.flush()
+                precondition(retry.saveFailure.isEmpty)
+                let checkpoint = Store(path:path)
+                precondition(checkpoint.current.id == long.id && checkpoint.current.lines.count == n + 1)
+                precondition(checkpoint.current.lines.last?.seconds == item.seconds)
+            } else if n%100 == 0 { await Task.yield() }
         }
         await retry.flush()
         precondition(retry.saveFailure.isEmpty)
         let read = Store(path:path)
         precondition(read.current.lines.count == count && read.current.lines.map(\.id) == retry.current.lines.map(\.id))
+        for (n, line) in read.current.lines.enumerated() {
+            precondition(line.seconds == Double(n*3) && line.text == "発言 \(n)")
+            precondition(line.source == (n%2 == 0 ? "マイク" : "PC音声"))
+        }
+        let subtitles = try read.current.output(.subtitles)
+        precondition(subtitles.components(separatedBy:" --> ").count == count + 1)
+        precondition(subtitles.contains("01:00:00,000 --> ") && subtitles.contains("08:19:57,000 --> "))
         print("10,000 lines saved and restored in",Date().timeIntervalSince(start),"seconds")
     }
 }
