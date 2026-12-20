@@ -494,3 +494,4 @@
 "録音の音声形式を変換できません。" = "Could not convert the audio file.";
 "Whisper用の音声形式を準備できません。" = "Could not prepare audio for Whisper.";
 "Whisperの認識が追いつきません。Apple標準での収録をお試しください。" = "Whisper fell behind. Try Apple speech recognition.";
+"日本語の製品名・略語を英字に補正する（スラック → Slack など）" = "Use English spellings in Japanese transcripts (e.g. スラック → Slack)";

@@ -347,7 +347,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
                 return
             }
         }
-        glossary = Glossary(options.enabled ? options.rules : [])
+        glossary = options.glossary(for:language)
         aliases = [:]
         voices = nil
         if options.speakers {

@@ -11,7 +11,34 @@ struct Glossary {
     private let pattern: NSRegularExpression?
     private let values: [String:String]
     static func key(_ s:String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
-    init(_ rules: [Correction] = []) {
+    private let englishTerms: Bool
+    // Spaces mark optional breaks between tokens in the recognizer's output.
+    private static let terms: [(name:String, variants:[String])] = [
+        ("Zoom", ["ズーム"]), ("Slack", ["スラック"]), ("GitHub", ["Git Hub", "ギット ハブ"]),
+        ("ChatGPT", ["Chat GPT", "チャット GPT", "チャット ジーピーティー"]),
+        ("OpenAI", ["Open AI", "オープン AI", "オープン エーアイ"]),
+        ("Google Meet", ["Google ミート", "グーグル ミート", "グーグル Meet"]),
+        ("Microsoft Teams", ["Microsoft チームズ", "マイクロソフト チームズ", "マイクロソフト Teams"]),
+        ("Visual Studio Code", ["ビジュアル スタジオ コード"]),
+        ("Docker", ["ドッカー"]), ("Python", ["パイソン"]),
+        ("API", ["エー ピー アイ"]), ("AWS", ["エー ダブリュー エス"]),
+        ("S3", ["エス スリー"]), ("CSV", ["シー エス ブイ"])
+    ]
+    private static let termPattern: NSRegularExpression = {
+        let groups = terms.map { term in
+            let alternatives = (term.variants + [term.name]).map { variant in
+                let word = variant.split(separator:" ").map { NSRegularExpression.escapedPattern(for:String($0)) }
+                    .joined(separator:#"\h*"#)
+                let left = variant.first!.isASCII ? "[a-z0-9_]" : "[ァ-ヺー]"
+                let right = variant.last!.isASCII ? "[a-z0-9_]" : "[ァ-ヺー]"
+                return "(?<!\(left))\(word)(?!\(right))"
+            }
+            return "(" + alternatives.joined(separator:"|") + ")"
+        }
+        return try! NSRegularExpression(pattern:groups.joined(separator:"|"),options:.caseInsensitive)
+    }()
+    init(_ rules: [Correction] = [], englishTerms:Bool = false) {
+        self.englishTerms = englishTerms
         var replacements = [String:String]()
         let expressions = rules.sorted { $0.from.count > $1.from.count }.compactMap { rule -> String? in
             guard !rule.from.isEmpty, !rule.to.isEmpty else { return nil }
@@ -25,15 +52,31 @@ struct Glossary {
         values = replacements
     }
     func apply(_ raw:String) -> String {
-        guard let pattern else { return raw }
+        guard pattern != nil || englishTerms else { return raw }
         let input = raw.precomposedStringWithCanonicalMapping
         let text = input as NSString
         let output = NSMutableString(string:input)
-        for match in pattern.matches(in:input,range:NSRange(location:0,length:text.length)).reversed() {
+        let range = NSRange(location:0,length:text.length)
+        let custom = pattern?.matches(in:input,range:range) ?? []
+        // Process gaps from right to left so custom entries always win, even inside a product name.
+        func correctGap(_ start:Int, _ end:Int) {
+            guard englishTerms, start < end else { return }
+            let gap = NSRange(location:start,length:end-start)
+            for match in Self.termPattern.matches(in:input,options:.withTransparentBounds,range:gap).reversed() {
+                if let index = Self.terms.indices.first(where:{ match.range(at:$0+1).location != NSNotFound }) {
+                    output.replaceCharacters(in:match.range,with:Self.terms[index].name)
+                }
+            }
+        }
+        var end = text.length
+        for match in custom.reversed() {
+            correctGap(NSMaxRange(match.range),end)
+            end = match.range.location
             if let replacement = values[Self.key(text.substring(with:match.range))] {
                 output.replaceCharacters(in:match.range,with:replacement)
             }
         }
+        correctGap(0,end)
         return output as String
     }
 }
@@ -42,16 +85,23 @@ struct Glossary {
     private let defaults:UserDefaults
     var rules:[Correction]
     var enabled:Bool
+    var englishTerms:Bool
+    func glossary(for language:String) -> Glossary {
+        Glossary(enabled ? rules : [],englishTerms:englishTerms && language == "ja-JP")
+    }
     var speakers:Bool
     init(_ defaults:UserDefaults = .standard) {
         self.defaults = defaults
         rules = defaults.data(forKey:"corrections").flatMap { try? JSONDecoder().decode([Correction].self,from:$0) } ?? []
         enabled = defaults.object(forKey:"correctSpelling") as? Bool ?? true
+        englishTerms = defaults.bool(forKey:"englishTerms")
         speakers = defaults.bool(forKey:"groupSpeakers")
     }
-    func save(_ rules:[Correction],enabled:Bool,speakers:Bool) {
+    func save(_ rules:[Correction],enabled:Bool,speakers:Bool,englishTerms:Bool) {
         self.rules = rules
         self.enabled = enabled
+        self.englishTerms = englishTerms
+        defaults.set(englishTerms,forKey:"englishTerms")
         self.speakers = speakers
         defaults.set(try? JSONEncoder().encode(rules),forKey:"corrections")
         defaults.set(enabled,forKey:"correctSpelling")
@@ -64,6 +114,7 @@ struct RecognitionSettings: View {
     @Environment(\.dismiss) var dismiss
     @State private var rules: [Correction] = []
     @State private var enabled = true
+    @State private var englishTerms = false
     @State private var speakers = false
     @State private var installed = FileManager.default.fileExists(atPath:SpeakerModel.location.path)
     @State private var downloading: Task<Void,Never>?
@@ -107,8 +158,9 @@ struct RecognitionSettings: View {
                     if new > old, let id = rules.last?.id { reader.scrollTo(id) }
                 }
             }
+            Toggle(ui("日本語の製品名・略語を英字に補正する（スラック → Slack など）"),isOn:$englishTerms)
             TextField(ui("試しに文章を入力"),text:$sample)
-            if !sample.isEmpty { Text(Glossary(entries).apply(sample)).foregroundStyle(pine).lineLimit(2) }
+            if !sample.isEmpty { Text(Glossary(enabled ? entries : [],englishTerms:englishTerms).apply(sample)).foregroundStyle(pine).lineLimit(2) }
             Divider()
             Toggle(ui("話者を自動で推定する（ベータ）"),isOn:$speakers).font(.headline).disabled(!installed || downloading != nil)
             Text(ui("同じ入力内の声を発言ごとに分類します。音声と声の特徴は端末内で処理し、ファイルには保存しません。短い発言や同時発話では誤判定があります。")).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
@@ -131,13 +183,14 @@ struct RecognitionSettings: View {
                 Spacer()
                 Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(ui("保存")) {
-                    options.save(entries,enabled:enabled,speakers:speakers)
+                    options.save(entries,enabled:enabled,speakers:speakers,englishTerms:englishTerms)
                     dismiss()
                 }.buttonStyle(Solid()).disabled(invalid != nil || downloading != nil)
             }
         }.padding(26).frame(width:620)
         .onAppear {
             rules = options.rules.isEmpty ? [Correction()] : options.rules
+            englishTerms = options.englishTerms
             enabled = options.enabled
             speakers = installed && options.speakers
         }.onDisappear { downloading?.cancel() }

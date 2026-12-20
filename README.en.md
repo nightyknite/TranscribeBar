@@ -25,6 +25,8 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 - **Whisper Small** runs locally using the bundled model. It transcribes at pauses or after roughly eight seconds of continuous live audio. Very quiet speech may be missed.
 - To translate captions, download both languages and choose a target in **Advanced**. Captions can appear in screen shares and screenshots.
 
+For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
+
 ## Review and export
 
 Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
@@ -53,7 +55,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.5.0/TranscribeBar.app
+open build/1.5.1/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.
