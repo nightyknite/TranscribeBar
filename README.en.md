@@ -27,6 +27,8 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 
 For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
+For Japanese speech in **Whisper Small**, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
+
 ## Review and export
 
 Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
@@ -55,7 +57,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.5.1/TranscribeBar.app
+open build/1.6.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

@@ -30,6 +30,17 @@ import Foundation
         options.save(rules,enabled:false,speakers:false,englishTerms:true)
         precondition(options.glossary(for:"ja-JP").apply("apiとドッカー") == "APIとDocker")
         precondition(RecognitionOptions(defaults).rules == rules)
+        let terms = ["Notion","notion","日本語","Figma","123","A","a\nb","<|endoftext|>",
+                     String(repeating:"x",count:33),"Visual Studio Code","C++","Docker"]
+        let hints = terms.map { Correction(from:"読み方",to:$0) }
+        options.save(hints,enabled:true,speakers:false,englishTerms:true)
+        precondition(options.glossary(for:"ja-JP").whisperPrompt == "Notion, Figma, Visual Studio Code, C++")
+        precondition(options.glossary(for:"en-US").whisperPrompt.isEmpty)
+        options.enabled = false
+        precondition(options.glossary(for:"ja-JP").whisperPrompt.isEmpty)
+        options.enabled = true
+        options.englishTerms = false
+        precondition(options.glossary(for:"ja-JP").whisperPrompt.isEmpty)
         let clock = AudioTimeline()
         let format = AVAudioFormat(standardFormatWithSampleRate:16000,channels:1)!
         let pcm = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:16000)!

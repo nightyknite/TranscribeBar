@@ -9,7 +9,7 @@ bash package.sh local
 bash Tools/verify-dmg.sh local
 ```
 
-`build/1.5.1/local/` にローカル署名の `TranscribeBar-1.5.1-arm64-local.dmg` と SHA-256 ファイルを作成します。検証スクリプトはDMGを一時的に読み取り専用で開き、バージョン、アイコン、WhisperモデルのSHA-256、ライセンス、実行形式、署名、Applicationsへのリンクを確認します。Ollama本体やそのモデル、ローカルの設定と履歴は同梱しません。検証用DMGは未公証のため、一般配布には使用しないでください。
+`build/1.6.0/local/` にローカル署名の `TranscribeBar-1.6.0-arm64-local.dmg` と SHA-256 ファイルを作成します。検証スクリプトはDMGを一時的に読み取り専用で開き、バージョン、アイコン、WhisperモデルのSHA-256、ライセンス、実行形式、署名、Applicationsへのリンクを確認します。Ollama本体やそのモデル、ローカルの設定と履歴は同梱しません。検証用DMGは未公証のため、一般配布には使用しないでください。
 
 ## Developer ID で署名して公証する
 
@@ -28,7 +28,7 @@ bash package.sh check-release
 bash package.sh release && bash Tools/verify-dmg.sh release
 ```
 
-`check-release` はビルド前に署名証明書と公証サービスへの認証を確認します。`release` は Hardened Runtime とマイク入力の権限を指定してアプリを署名し、DMGを署名して Apple へ送信します。公証の受理、チケットの添付と検証、Gatekeeper の評価に成功した場合に `build/1.5.1/release/` に出力します。Appleからの公証結果は、失敗時に同じフォルダ内の `notarization.*` に保存されます。以前の出力が残っている可能性があるため、そのまま公開しないでください。署名用プロファイルがなくてもローカルビルドは可能です。
+`check-release` はビルド前に署名証明書と公証サービスへの認証を確認します。`release` は Hardened Runtime とマイク入力の権限を指定してアプリを署名し、DMGを署名して Apple へ送信します。公証の受理、チケットの添付と検証、Gatekeeper の評価に成功した場合に `build/1.6.0/release/` に出力します。Appleからの公証結果は、失敗時に同じフォルダ内の `notarization.*` に保存されます。以前の出力が残っている可能性があるため、そのまま公開しないでください。署名用プロファイルがなくてもローカルビルドは可能です。
 
 ## GitHub Releases に掲載する
 
@@ -38,9 +38,9 @@ bash package.sh release && bash Tools/verify-dmg.sh release
 
 1. 公証を通したDMGを別の対応 Mac で試します。Applications にコピーして起動し、初回ガイド、設定の再表示、権限を許可しない状態でのサンプル表示、マイクとPC音声の音量確認、書き出しを確認します。
 2. GitHub の [Releases](https://github.com/nightyknite/TranscribeBar/releases) で、ビルドしたコミットとタグが一致するリリースを開きます。対象のリリースがない場合は下書きを作成し、変更点と動作条件を記載します。
-3. 検証済みの `TranscribeBar-1.5.1-arm64.dmg` と `TranscribeBar-1.5.1-arm64.dmg.sha256` の2つを添付します。内容を確認してから公開します。ビルドフォルダ全体やローカル版は添付しません。
+3. 検証済みの `TranscribeBar-1.6.0-arm64.dmg` と `TranscribeBar-1.6.0-arm64.dmg.sha256` の2つを添付します。内容を確認してから公開します。ビルドフォルダ全体やローカル版は添付しません。
 
-## v1.5.1 の公開前確認
+## v1.6.0 の公開前確認
 
 - [権利通知](../LICENSE) は追加許諾を保留しています。第三者向けに配布する前に利用範囲と[利用規約案](../TERMS.md)を確定し、同梱文書も更新してください。
 - 名称・画面デザイン・実装に関する第三者の権利を確認し、利用するモデルと[第三者ライセンス一覧](../THIRD_PARTY_NOTICES.md)を照合します。

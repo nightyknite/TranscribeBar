@@ -1,6 +1,6 @@
 # TranscribeBar プライバシーポリシー
 
-対象は macOS 版 v1.5.1 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
+対象は macOS 版 v1.6.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
 
 ## 収録する前に
 
@@ -32,7 +32,7 @@
 
 ## English
 
-**TranscribeBar privacy policy for macOS v1.5.1**
+**TranscribeBar privacy policy for macOS v1.6.0**
 
 TranscribeBar needs no account. The app has no feature that submits meeting content to its developer or trains models on that content.
 

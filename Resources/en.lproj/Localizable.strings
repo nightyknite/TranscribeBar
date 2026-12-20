@@ -412,7 +412,7 @@
 "誤表記と正しい表記の両方を入力してください。" = "Enter both the recognized text and the correction.";
 "同じ誤表記が複数あります。" = "Duplicate text to replace.";
 "ユーザー辞書で表記を補正する" = "Apply dictionary corrections";
-"認識した文字を置き換えます。登録した語句は次の収録・ファイル読み込みから有効です。" = "Corrections apply from the next recording or import.";
+"次の収録・読み込みから有効です。日本語で英字補正もオンにすると、Whisperは辞書の英字表記を先頭から最大4件、認識時に参照します。" = "Applies from the next recording or import. With English spellings enabled for Japanese, Whisper also uses the first four eligible English entries as recognition hints.";
 "誤表記（例：トランスクライブバー）" = "Recognized text";
 "正しい表記（例：TranscribeBar）" = "Correction";
 "項目を削除" = "Remove entry";

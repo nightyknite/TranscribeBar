@@ -138,6 +138,22 @@ import AVFoundation
         for feed in feeds { await feed.finish(discard:false) }
         print("Live feeds:",live)
         precondition(errors.count == 0 && live["マイク"]?.contains("火曜") == true && live["PC音声"]?.contains("金曜") == true)
+        let terms = ["Notion","Figma","Kubernetes","Terraform"]
+        let hints = Glossary(terms.map { Correction(from:$0,to:$0) },englishTerms:true).whisperPrompt
+        for name in ["mixed","remote"] {
+            var result = ""
+            try await transcribeFile(root.appending(path:"whisper/\(name).aiff"), language:"ja-JP",
+                                     recognizer:.whisper, whisperPrompt:hints) { _,text,final,_,_,_ in
+                if final { result += text }
+            }
+            print("Whisper with hints",name,result)
+            precondition(!result.isEmpty)
+            if name == "mixed" {
+                precondition(result.contains("Notion") && result.contains("Figma"))
+            } else {
+                precondition(!terms.contains(where: { result.localizedCaseInsensitiveContains($0) }))
+            }
+        }
         for engine in [SpeechEngine.whisper, .apple] {
             var total = 0, distance = 0
             for (name,expected) in clips {

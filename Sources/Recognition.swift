@@ -12,6 +12,23 @@ struct Glossary {
     private let values: [String:String]
     static func key(_ s:String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
     private let englishTerms: Bool
+    let whisperPrompt: String
+
+    // Keep the prompt short. Long lists can bias unrelated Japanese speech.
+    private static func prompt(_ rules:[Correction]) -> String {
+        var words = [String]()
+        var seen = Set<String>()
+        for rule in rules {
+            let word = rule.to.trimmingCharacters(in:.whitespaces)
+            guard (2...32).contains(word.utf8.count),
+                  word.range(of: #"\A[A-Za-z0-9][A-Za-z0-9.+#-]*( [A-Za-z0-9][A-Za-z0-9.+#-]*){0,2}\z"#,options:.regularExpression) != nil,
+                  word.contains(where: { $0.isLetter }),
+                  seen.insert(key(word)).inserted else { continue }
+            words.append(word)
+            if words.count == 4 { break }
+        }
+        return words.joined(separator:", ")
+    }
     // Spaces mark optional breaks between tokens in the recognizer's output.
     private static let terms: [(name:String, variants:[String])] = [
         ("Zoom", ["ズーム"]), ("Slack", ["スラック"]), ("GitHub", ["Git Hub", "ギット ハブ"]),
@@ -39,6 +56,7 @@ struct Glossary {
     }()
     init(_ rules: [Correction] = [], englishTerms:Bool = false) {
         self.englishTerms = englishTerms
+        whisperPrompt = englishTerms ? Self.prompt(rules) : ""
         var replacements = [String:String]()
         let expressions = rules.sorted { $0.from.count > $1.from.count }.compactMap { rule -> String? in
             guard !rule.from.isEmpty, !rule.to.isEmpty else { return nil }
@@ -134,7 +152,7 @@ struct RecognitionSettings: View {
         VStack(alignment:.leading,spacing:15) {
             Text(ui("辞書と話者")).font(.title.bold())
             Toggle(ui("ユーザー辞書で表記を補正する"),isOn:$enabled).font(.headline)
-            Text(ui("認識した文字を置き換えます。登録した語句は次の収録・ファイル読み込みから有効です。")).foregroundStyle(sub)
+            Text(ui("次の収録・読み込みから有効です。日本語で英字補正もオンにすると、Whisperは辞書の英字表記を先頭から最大4件、認識時に参照します。")).foregroundStyle(sub)
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing:8) {

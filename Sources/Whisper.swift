@@ -8,9 +8,10 @@ import Metal
 actor WhisperDecoder {
     private let context: OpaquePointer
     private let language: String
+    private let prompt: String
     static let modelName = "ggml-small-q5_1.bin"
 
-    static func load(_ language: String, model: URL? = Bundle.main.url(forResource: modelName, withExtension: nil)) async throws -> WhisperDecoder {
+    static func load(_ language: String, prompt: String = "", model: URL? = Bundle.main.url(forResource: modelName, withExtension: nil)) async throws -> WhisperDecoder {
         guard let model else { throw Issue(ui("Whisperモデルが見つかりません。Apple標準に切り替えてください。")) }
         let data = try Data(contentsOf: model, options: .mappedIfSafe)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -18,10 +19,11 @@ actor WhisperDecoder {
             throw Issue(ui("Whisperモデルを検証できません。Apple標準に切り替えてください。"))
         }
         try Task.checkCancellation()
-        return try WhisperDecoder(language, data: data)
+        return try WhisperDecoder(language, prompt: prompt, data: data)
     }
 
-    private init(_ locale: String, data: Data) throws {
+    private init(_ locale: String, prompt: String, data: Data) throws {
+        self.prompt = locale == "ja-JP" ? prompt : ""
         language = String(locale.prefix(2)).lowercased()
         var settings = whisper_context_default_params()
         settings.use_gpu = MTLCreateSystemDefaultDevice() != nil
@@ -74,7 +76,10 @@ actor WhisperDecoder {
         params.abort_callback = { _ in Task.isCancelled }
         let result = language.withCString { lang in
             params.language = lang
-            return whisper_full(context, params, audio, Int32(audio.count))
+            return prompt.withCString { hint in
+                params.initial_prompt = prompt.isEmpty ? nil : hint
+                return whisper_full(context, params, audio, Int32(audio.count))
+            }
         }
         try Task.checkCancellation()
         guard result == 0 else { throw Issue(ui("Whisperで音声を処理できませんでした。")) }

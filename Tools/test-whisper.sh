@@ -10,4 +10,5 @@ say -v Kyoko -o build/whisper/third.aiff '新製品の発売日は来週の水�
 say -v Kyoko -o build/whisper/fourth.aiff '開発チームと営業チームで進捗を確認してから、予算の見直しについて相談しましょう。'
 say -v Kyoko -r 245 -o build/whisper/fast.aiff '四半期ごとの売上高と営業利益を集計して、経営企画部に提出してください。'
 say -v Kyoko -r 225 -o build/whisper/terms.aiff '見積書の有効期限と発注書の送付先は、経理担当の佐藤さんに確認中です。'
+say -v Kyoko -o build/whisper/mixed.aiff 'ノーションに議事録を残して、フィグマでデザインを確認します。'
 build/whisper/check

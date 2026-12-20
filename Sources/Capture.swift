@@ -197,8 +197,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     private var epoch: Double?
     let failed: CaptureFailure
     let recognizer: SpeechEngine
-    init(recognizer: SpeechEngine = .apple, _ failed: @escaping CaptureFailure) {
+    private let whisperPrompt: String
+    init(recognizer: SpeechEngine = .apple, whisperPrompt: String = "", _ failed: @escaping CaptureFailure) {
         self.recognizer = recognizer
+        self.whisperPrompt = whisperPrompt
         self.failed = failed
     }
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?,
@@ -222,7 +224,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
         var decoder: WhisperDecoder?
         if receive != nil && recognizer == .whisper {
             await status(ui("Whisperを準備中…"))
-            decoder = try await WhisperDecoder.load(language)
+            decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt)
         }
         #endif
         for type in [SCStreamOutputType.microphone, .audio] {
@@ -335,10 +337,10 @@ func speechModule(_ language: String) async throws -> SpeechTranscriber {
 }
 
 func transcribeFile(_ url: URL, language: String, voices: VoiceGroups? = nil,
-                    recognizer: SpeechEngine = .apple, receive: @escaping Receive) async throws {
+                    recognizer: SpeechEngine = .apple, whisperPrompt: String = "", receive: @escaping Receive) async throws {
     #if WHISPER
     if recognizer == .whisper {
-        let decoder = try await WhisperDecoder.load(language)
+        let decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt)
         try await WhisperOutput(decoder: decoder, name: "録音", voices: voices, receive: receive).transcribe(url)
         return
     }

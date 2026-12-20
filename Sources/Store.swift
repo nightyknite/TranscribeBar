@@ -96,7 +96,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     var recognizer = SpeechEngine.apple
     var makeCapture: ((@escaping CaptureFailure) -> CaptureSession)?
     private func newSession(_ failure: @escaping CaptureFailure) -> CaptureSession {
-        makeCapture?(failure) ?? Capture(recognizer: recognizer, failure)
+        makeCapture?(failure) ?? Capture(recognizer: recognizer, whisperPrompt: glossary.whisperPrompt, failure)
     }
     func cancelStartup() { startup?.cancel() }
 
@@ -390,7 +390,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             phase = ui("録音を文字起こし中…")
             importJob = Task {
                 do {
-                    try await transcribeFile(file, language: language, voices:voices, recognizer: recognizer, receive: receive)
+                    try await transcribeFile(file, language: language, voices:voices, recognizer: recognizer, whisperPrompt: glossary.whisperPrompt, receive: receive)
                     if current.lines.isEmpty && !Task.isCancelled { error = ui("発言を検出できませんでした。") }
                 } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
                 draft = [:]
