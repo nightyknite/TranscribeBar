@@ -51,6 +51,14 @@ import Foundation
         let pending = ["担当は未決定です。","山田さんに決定しましょう。","担当者は田中さんに決定しましたか？",
                        "営業部に決定していません。","予算は仮決定です。","サポートチームに担当をお願いする予定です。"]
         precondition(!pending.contains(where: Kind.explicitDecision))
+        let conditional = ["暫定で金曜に決定しました。","条件付きで合意しました。","一旦この案で進めます。",
+                           "We agreed to launch if approved.", "We decided on Friday but later cancelled."]
+        precondition(conditional.allSatisfy { !Kind.explicitDecision($0) && Kind.detect($0) != .decision })
+        precondition(Kind.explicitDecision("We agreed to launch on Friday."))
+        let greeting = Line(source:"マイク",seconds:0,text:"おはようございます。")
+        for topic in [0, -1, 999] {
+            precondition(LocalSummary.evidence([greeting],previous:[],topic:topic,followUp:0).isEmpty)
+        }
         let confirmed = Line(source:"PC音声",seconds:76,text:"開始日は来週火曜に決定しました。")
         let records = pending.map { Line(source:"マイク",seconds:1,text:$0) } + [
             confirmed, Line(source:"メモ",seconds:1,text:"佐藤さんに決定しました。"),

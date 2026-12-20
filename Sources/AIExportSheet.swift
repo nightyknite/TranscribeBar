@@ -14,7 +14,7 @@ private struct ExportPreview: NSViewRepresentable {
         text.textContainerInset = NSSize(width:10,height:12)
         text.textColor = .labelColor
         text.backgroundColor = .textBackgroundColor
-        text.setAccessibilityLabel("AI用ファイルのプレビュー")
+        text.setAccessibilityLabel(ui("AI用ファイルのプレビュー"))
         return scroll
     }
     func updateNSView(_ view:NSScrollView,context:Context) {
@@ -43,68 +43,68 @@ struct AIExportSheet: View {
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
             HStack {
-                Label("外部AI用に書き出す",systemImage:"doc.text.magnifyingglass").font(.title2.bold())
+                Label(ui("外部AI用に書き出す"),systemImage:"doc.text.magnifyingglass").font(.title2.bold())
                 Spacer()
-                Label("このMacで作成・自動送信なし",systemImage:"lock.fill").foregroundStyle(pine)
+                Label(ui("このMacで作成・自動送信なし"),systemImage:"lock.fill").foregroundStyle(pine)
             }
-            Text("この画面を開いた時点の確定済み発言を使います。メモ・翻訳・チャット・既存の要約は含みません。")
+            Text(ui("この画面を開いた時点の確定済み発言を使います。メモ・翻訳・チャット・既存の要約は含みません。"))
                 .font(.callout).foregroundStyle(sub)
             HStack(alignment:.top,spacing:18) {
                 ScrollView {
                     VStack(alignment:.leading,spacing:12) {
-                        Text("要約テンプレート").bold()
-                        Picker("用途",selection:$options.template) {
-                            ForEach(SummaryTemplate.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
+                        Text(ui("要約テンプレート")).bold()
+                        Picker(ui("用途"),selection:$options.template) {
+                            ForEach(SummaryTemplate.allCases,id:\.self) { mode in Text(ui(mode.rawValue)).tag(mode) }
                         }.labelsHidden().frame(maxWidth:.infinity).controlSize(.large)
                         if options.template == .custom {
-                            Text("依頼文").font(.callout)
+                            Text(ui("依頼文")).font(.callout)
                             editor($options.custom,height:90)
                             HStack {
-                                Button("このMacに記憶") { saved = options.custom; message = "依頼文を記憶しました" }
+                                Button(ui("このMacに記憶")) { saved = options.custom; message = ui("依頼文を記憶しました") }
                                     .disabled(options.custom.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-                                    .help("マスキング前の依頼文を次回用に保存します")
-                                if !saved.isEmpty { Button("記憶を消去") { saved = ""; message = "記憶を消去しました" } }
+                                    .help(ui("マスキング前の依頼文を次回用に保存します"))
+                                if !saved.isEmpty { Button(ui("記憶を消去")) { saved = ""; message = ui("記憶を消去しました") } }
                             }.controlSize(.small)
                         } else {
                             Text(options.template.instruction).foregroundStyle(sub).font(.callout).fixedSize(horizontal:false,vertical:true)
                         }
                         Divider()
-                        Toggle("個人情報をマスク",isOn:$options.mask).toggleStyle(.switch).tint(pine).bold()
+                        Toggle(ui("個人情報をマスク"),isOn:$options.mask).toggleStyle(.switch).tint(pine).bold()
                         if options.mask {
-                            Text("話者名、メール、電話番号、郵便番号、URLを仮名に置換します。").font(.callout).foregroundStyle(sub)
-                            Text("追加で隠す語句").bold()
-                            Text("会社名や人名などを1行に1つ入力").font(.caption).foregroundStyle(sub)
+                            Text(ui("話者名、メール、電話番号、郵便番号、URLを仮名に置換します。")).font(.callout).foregroundStyle(sub)
+                            Text(ui("追加で隠す語句")).bold()
+                            Text(ui("会社名や人名などを1行に1つ入力")).font(.caption).foregroundStyle(sub)
                             editor($options.terms,height:74)
                         }
-                        Label(options.mask ? "検出漏れがあります。住所や人名をプレビューで確認してください。" : "マスクはオフです。発言と話者名がそのまま出力されます。",
+                        Label(options.mask ? ui("検出漏れがあります。住所や人名をプレビューで確認してください。") : ui("マスクはオフです。発言と話者名がそのまま出力されます。"),
                               systemImage:"exclamationmark.triangle").font(.callout)
                             .foregroundStyle(Color(red:0.55,green:0.31,blue:0.04)).fixedSize(horizontal:false,vertical:true)
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
                 }.frame(width:290).background(mist,in:RoundedRectangle(cornerRadius:12))
                 VStack(alignment:.leading,spacing:10) {
                     HStack {
-                        Text("プレビュー").bold()
+                        Text(ui("プレビュー")).bold()
                         Spacer()
                         if let doc = document {
-                            Text("\(doc.count)件の発言  ·  \(doc.replacements)か所を置換").foregroundStyle(sub).font(.callout)
+                            Text((AppLanguage.english ? "\(doc.count) entries · \(doc.replacements) replacements" : "\(doc.count)件の発言  ·  \(doc.replacements)か所を置換")).foregroundStyle(sub).font(.callout)
                         }
                     }
                     Group {
                         if let doc = document { ExportPreview(content:doc.content) }
                         else if !problem.isEmpty { Text(problem).foregroundStyle(sub) }
-                        else { ProgressView("作成中…") }
+                        else { ProgressView(ui("作成中…")) }
                     }.frame(maxWidth:.infinity,maxHeight:.infinity)
                         .background(.white).clipShape(RoundedRectangle(cornerRadius:10))
                         .overlay(RoundedRectangle(cornerRadius:10).stroke(ink.opacity(0.15)))
                 }
             }
             HStack {
-                Button("閉じる") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("閉じる")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Text(message).font(.callout).foregroundStyle(pine).lineLimit(2)
                 Spacer()
-                Button("Markdownで保存…",systemImage:"square.and.arrow.down") { save() }
+                Button(ui("Markdownで保存…"),systemImage:"square.and.arrow.down") { save() }
                     .controlSize(.large).disabled(document == nil)
-                Button("コピー",systemImage:"doc.on.doc") { copy() }.buttonStyle(Solid())
+                Button(ui("コピー"),systemImage:"doc.on.doc") { copy() }.buttonStyle(Solid())
                     .disabled(document == nil).opacity(document == nil ? 0.45 : 1)
             }
         }.padding(22).frame(width:880,height:600)
@@ -135,7 +135,7 @@ struct AIExportSheet: View {
         guard let document else { return }
         let board = NSPasteboard.general
         board.clearContents()
-        message = board.setString(document.content,forType:.string) ? "コピーしました" : "コピーできませんでした"
+        message = board.setString(document.content,forType:.string) ? ui("コピーしました") : ui("コピーできませんでした")
     }
     private func save() {
         guard let document else { return }
@@ -144,7 +144,7 @@ struct AIExportSheet: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try document.content.write(to:url,atomically:true,encoding:.utf8)
-            message = "保存しました"
+            message = ui("保存しました")
         } catch { message = error.localizedDescription }
     }
 }

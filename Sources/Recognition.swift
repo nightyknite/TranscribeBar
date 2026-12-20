@@ -75,31 +75,31 @@ struct RecognitionSettings: View {
              .filter { !$0.from.isEmpty || !$0.to.isEmpty }
     }
     private var invalid:String? {
-        if entries.contains(where:{ $0.from.isEmpty || $0.to.isEmpty }) { return "誤表記と正しい表記の両方を入力してください。" }
-        if Set(entries.map { Glossary.key($0.from) }).count != entries.count { return "同じ誤表記が複数あります。" }
+        if entries.contains(where:{ $0.from.isEmpty || $0.to.isEmpty }) { return ui("誤表記と正しい表記の両方を入力してください。") }
+        if Set(entries.map { Glossary.key($0.from) }).count != entries.count { return ui("同じ誤表記が複数あります。") }
         return nil
     }
     var body: some View {
         VStack(alignment:.leading,spacing:15) {
-            Text("辞書と話者").font(.title.bold())
-            Toggle("ユーザー辞書で表記を補正する",isOn:$enabled).font(.headline)
-            Text("認識した文字を置き換えます。登録した語句は次の収録・ファイル読み込みから有効です。").foregroundStyle(sub)
+            Text(ui("辞書と話者")).font(.title.bold())
+            Toggle(ui("ユーザー辞書で表記を補正する"),isOn:$enabled).font(.headline)
+            Text(ui("認識した文字を置き換えます。登録した語句は次の収録・ファイル読み込みから有効です。")).foregroundStyle(sub)
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing:8) {
                         ForEach($rules) { $rule in
                             HStack {
-                                TextField("誤表記（例：トランスクライブバー）",text:$rule.from)
+                                TextField(ui("誤表記（例：トランスクライブバー）"),text:$rule.from)
                                 Image(systemName:"arrow.right")
-                                TextField("正しい表記（例：TranscribeBar）",text:$rule.to)
+                                TextField(ui("正しい表記（例：TranscribeBar）"),text:$rule.to)
                                 Button { let id = rule.id; rules.removeAll { $0.id == id } } label: { Image(systemName:"minus.circle") }
-                                    .buttonStyle(.plain).accessibilityLabel("項目を削除")
+                                    .buttonStyle(.plain).accessibilityLabel(ui("項目を削除"))
                             }.id(rule.id)
                         }
                     }.padding(2)
                 }.frame(height:118)
                 HStack {
-                    Button("項目を追加",systemImage:"plus") { rules.append(Correction()) }.disabled(rules.count >= 100)
+                    Button(ui("項目を追加"),systemImage:"plus") { rules.append(Correction()) }.disabled(rules.count >= 100)
                     Spacer()
                     if let invalid { Text(invalid).foregroundStyle(.red) }
                     Text("\(entries.count) / 100").foregroundStyle(sub)
@@ -107,15 +107,15 @@ struct RecognitionSettings: View {
                     if new > old, let id = rules.last?.id { reader.scrollTo(id) }
                 }
             }
-            TextField("試しに文章を入力",text:$sample)
+            TextField(ui("試しに文章を入力"),text:$sample)
             if !sample.isEmpty { Text(Glossary(entries).apply(sample)).foregroundStyle(pine).lineLimit(2) }
             Divider()
-            Toggle("話者を自動で推定する（ベータ）",isOn:$speakers).font(.headline).disabled(!installed || downloading != nil)
-            Text("同じ入力内の声を発言ごとに分類します。音声と声の特徴は端末内で処理し、ファイルには保存しません。短い発言や同時発話では誤判定があります。").foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
+            Toggle(ui("話者を自動で推定する（ベータ）"),isOn:$speakers).font(.headline).disabled(!installed || downloading != nil)
+            Text(ui("同じ入力内の声を発言ごとに分類します。音声と声の特徴は端末内で処理し、ファイルには保存しません。短い発言や同時発話では誤判定があります。")).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
             HStack {
-                if downloading != nil { ProgressView().controlSize(.small); Text("ダウンロード中…") }
+                if downloading != nil { ProgressView().controlSize(.small); Text(ui("ダウンロード中…")) }
                 else {
-                    Button(installed ? "再ダウンロード" : "モデルを取得（約26 MB）") {
+                    Button(installed ? ui("再ダウンロード") : ui("モデルを取得（約26 MB）")) {
                         failure = ""
                         downloading = Task {
                             defer { downloading = nil }
@@ -129,8 +129,8 @@ struct RecognitionSettings: View {
             if !failure.isEmpty { Text(failure).foregroundStyle(.red).lineLimit(2) }
             HStack {
                 Spacer()
-                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("保存")) {
                     options.save(entries,enabled:enabled,speakers:speakers)
                     dismiss()
                 }.buttonStyle(Solid()).disabled(invalid != nil || downloading != nil)
@@ -152,18 +152,18 @@ struct SpeakerEditor: View {
     @State private var group = false
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text("話者を編集").font(.title2.bold())
+            Text(ui("話者を編集")).font(.title2.bold())
             Text(line.label).foregroundStyle(sub)
             Text(line.text).lineLimit(3)
-            TextField("名前を入力（空欄で解除）",text:$name).controlSize(.large)
+            TextField(ui("名前を入力（空欄で解除）"),text:$name).controlSize(.large)
             if let voice = line.voiceID {
-                Toggle("この会議で「" + voice + "」と推定した全発言に適用",isOn:$group)
-                if group { Text("個別に編集した名前も変更されます。").font(.caption).foregroundStyle(.orange) }
+                Toggle(ui("この会議で「") + AppLanguage.voiceLabel(voice) + ui("」と推定した全発言に適用"),isOn:$group)
+                if group { Text(ui("個別に編集した名前も変更されます。")).font(.caption).foregroundStyle(.orange) }
             }
             HStack {
                 Spacer()
-                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("保存")) {
                     store.setSpeaker(line,name:name,group:group)
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(name.count > 40)

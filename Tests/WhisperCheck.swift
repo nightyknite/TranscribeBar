@@ -77,6 +77,21 @@ import AVFoundation
             let last = pcm.lastIndex { abs($0) > 0.007 }!
             return Array(pcm[max(0,first-320)...min(pcm.count-1,last+320)])
         }
+        var click = [Float](repeating:0,count:32000)
+        click[15999] = 0.7
+        click[16000] = -0.6
+        let hum = (0..<32000).map { Float(0.004 * sin(Double($0) * 2 * Double.pi * 60 / 16000)) }
+        let offset = [Float](repeating:0.004,count:32000)
+        let quiet = try fixture(clips[0].0).map { $0 * 0.025 }
+        for (name, audio) in [("click",click),("hum",hum),("offset",offset),("quiet speech",quiet)] {
+            let result = try await decoder.recognize(audio).map(\.text).joined()
+            print("Acoustic check",name,"=>",result)
+            if name == "quiet speech" {
+                precondition(result.contains("火曜") && result.contains("月曜"))
+            } else {
+                precondition(!WhisperDecoder.hasActivity(audio) && result.isEmpty)
+            }
+        }
         let before = try fixture(clips[3].0)
         let after = try fixture(clips[4].0)
         let reference = clean(clips[3].1 + clips[4].1)

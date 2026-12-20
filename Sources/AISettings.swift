@@ -31,9 +31,9 @@ struct AISettings: View {
 
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
-            Label("AI設定", systemImage:"sparkles").font(.title2.bold()).foregroundStyle(pine)
-            Text("議事録、AIチャット、横断AI、会議名の生成に使うモデルを選びます。")
-            Picker("使用するAI",selection:$useOllama) {
+            Label(ui("AI設定"), systemImage:"sparkles").font(.title2.bold()).foregroundStyle(pine)
+            Text(ui("議事録、AIチャット、横断AI、会議名の生成に使うモデルを選びます。"))
+            Picker(ui("使用するAI"),selection:$useOllama) {
                 Text("Apple Intelligence").tag(false)
                 Text("Ollama").tag(true)
             }.pickerStyle(.segmented).labelsHidden()
@@ -41,15 +41,15 @@ struct AISettings: View {
                 .onChange(of:useOllama) { run(.connect) }
             if useOllama {
                 HStack {
-                    Label(connected ? "ローカル接続済み" : Ollama.address,
+                    Label(connected ? ui("ローカル接続済み") : Ollama.address,
                           systemImage:connected ? "checkmark.circle" : "desktopcomputer")
                         .font(.callout).foregroundStyle(connected ? pine : sub)
                     Spacer()
-                    Button("再接続",systemImage:"arrow.clockwise") { run(.connect) }.disabled(loading)
+                    Button(ui("再接続"),systemImage:"arrow.clockwise") { run(.connect) }.disabled(loading)
                 }
                 if loading {
-                    let message = operation == .pull ? "Qwen3 4Bを取得中" :
-                        operation == .install ? "Ollamaを準備中" : "Ollamaに接続中"
+                    let message = operation == .pull ? ui("Qwen3 4Bを取得中") :
+                        operation == .install ? ui("Ollamaを準備中") : ui("Ollamaに接続中")
                     if let progress { ProgressView(message,value:progress) }
                     else { ProgressView(message).controlSize(.small) }
                 }
@@ -58,27 +58,27 @@ struct AISettings: View {
                         .foregroundStyle(.orange)
                 }
                 if !models.isEmpty {
-                    Picker("ローカルモデル",selection:$model) {
-                        if !models.contains(model) { Text("モデルを選択").tag(model) }
+                    Picker(ui("ローカルモデル"),selection:$model) {
+                        if !models.contains(model) { Text(ui("モデルを選択")).tag(model) }
                         ForEach(models,id:\.self) { Text($0).tag($0) }
                     }
                 }
                 if !loading && connected && !models.contains(Ollama.recommended) {
-                    Button("Qwen3 4Bを取得（約2.5 GB）",systemImage:"arrow.down.circle") { run(.pull) }
+                    Button(ui("Qwen3 4Bを取得（約2.5 GB）"),systemImage:"arrow.down.circle") { run(.pull) }
                 } else if !loading && !connected && runtime.needsInstall {
-                    Button("Ollamaを準備（約200 MB）",systemImage:"arrow.down.circle") { run(.install) }
+                    Button(ui("Ollamaを準備（約200 MB）"),systemImage:"arrow.down.circle") { run(.install) }
                 }
-                Text("会議のテキストをこのMac上のOllamaに渡します。クラウド無効を確認できない場合は処理を停止します。")
+                Text(ui("会議のテキストをこのMac上のOllamaに渡します。クラウド無効を確認できない場合は処理を停止します。"))
             } else {
-                Label(MeetingAI().available() ? "このMacで利用できます" : "システム設定で Apple Intelligence を有効にしてください。",
+                Label(MeetingAI().available() ? ui("このMacで利用できます") : ui("システム設定で Apple Intelligence を有効にしてください。"),
                       systemImage:"desktopcomputer").foregroundStyle(sub)
             }
-            Toggle("会議名が空欄なら収録終了後に自動で付ける",isOn:$automaticTitles)
+            Toggle(ui("会議名が空欄なら収録終了後に自動で付ける"),isOn:$automaticTitles)
             Divider()
             HStack {
                 Spacer()
-                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("保存")) {
                     store.automaticTitles = automaticTitles
                     store.setAI(model:useOllama ? model : nil)
                     dismiss()

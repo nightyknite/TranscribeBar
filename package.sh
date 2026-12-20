@@ -43,6 +43,13 @@ app="$stage/TranscribeBar.app"
 image="$work/$base.dmg"
 # Use an explicit resource list. Never bundle caches or local app data.
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+for locale in ja en; do
+    mkdir -p "$app/Contents/Resources/$locale.lproj"
+    for strings in Resources/"$locale.lproj"/*.strings; do
+        plutil -lint "$strings"
+        cp "$strings" "$app/Contents/Resources/$locale.lproj/"
+    done
+done
 cp Info.plist "$app/Contents/"
 cp "build/$version/TranscribeBar.app/Contents/Resources/"{TranscribeBar.icns,ggml-small-q5_1.bin,Whisper-LICENSE.txt,whisper.cpp-LICENSE.txt,LICENSE,PRIVACY.md,TERMS.md,SECURITY.md,THIRD_PARTY_NOTICES.md} "$app/Contents/Resources/"
 cp "build/$version/TranscribeBar.app/Contents/MacOS/TranscribeBar" "$app/Contents/MacOS/"

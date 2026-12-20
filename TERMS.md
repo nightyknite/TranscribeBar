@@ -1,6 +1,6 @@
 # TranscribeBar 利用規約案
 
-macOS 版 v1.4.1 の公開前確認用です。この案によって新たな利用許諾や契約上の義務は生じません。
+macOS 版 v1.5.0 の公開前確認用です。この案によって新たな利用許諾や契約上の義務は生じません。
 
 ## 利用範囲
 
@@ -17,3 +17,16 @@ macOS 版 v1.4.1 の公開前確認用です。この案によって新たな利
 文字起こし、話者名、翻訳、要約、回答、個人情報の置換には誤りや漏れが生じます。合意内容や担当、期限は原文や参加者に確認してください。音声は保存しないため、発言の復元ができない場合があります。
 
 動作の継続、出力の正確性、データの完全な復旧は保証しません。重要な記録は別途バックアップしてください。適用法令上、免除または制限できない責任を免除または制限するものではありません。
+
+## English
+
+**Draft terms for TranscribeBar v1.5.0 on macOS**
+
+This draft is for review. It creates no additional license or contractual obligations. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md#english). Publishing build instructions does not grant additional rights.
+
+- Explain the purpose and scope of sharing to participants and obtain consent before recording. Check applicable law, organizational policies, confidentiality obligations and the terms of the meeting service.
+- Only transcribe files and videos within the rights you have. Avoid unauthorized publication, infringement and disclosure of confidential material.
+- Before sharing with external AI services, check permission to share and the recipient’s retention and training policies. See [Privacy](PRIVACY.md#english) for storage and deletion.
+- Transcripts, speaker labels, translations, summaries, answers and masking may contain errors or omissions. Verify agreements, assignments and deadlines with the source or participants. The app does not save audio and may not be able to recover lost speech.
+
+Continuous operation, accuracy and full recovery are not guaranteed. Back up important records. Nothing here excludes or limits liability that cannot be excluded or limited under applicable law.

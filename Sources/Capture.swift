@@ -22,8 +22,8 @@ enum AudioAccess: String, CaseIterable, LocalizedError {
 
     var errorDescription:String? {
         switch self {
-        case .system: return "PC音声を取得できません。システム設定の「プライバシーとセキュリティ」→「画面収録とシステムオーディオ録音」でTranscribeBarを許可し、アプリを終了して開き直してください。"
-        case .microphone: return "マイクを使用できません。システム設定の「プライバシーとセキュリティ」→「マイク」でTranscribeBarを許可してください。"
+        case .system: return ui("PC音声を取得できません。システム設定の「プライバシーとセキュリティ」→「画面収録とシステムオーディオ録音」でTranscribeBarを許可し、アプリを終了して開き直してください。")
+        case .microphone: return ui("マイクを使用できません。システム設定の「プライバシーとセキュリティ」→「マイク」でTranscribeBarを許可してください。")
         }
     }
 }
@@ -64,7 +64,7 @@ class AudioFeed {
         let fmt = AVAudioFormat(cmAudioFormatDescription: description)
         try sample.withAudioBufferList { list, _ in
             guard let pcm = AVAudioPCMBuffer(pcmFormat: fmt, bufferListNoCopy: list.unsafePointer),
-                  pcm.frameCapacity >= sample.numSamples else { throw Issue("音声を読み取れません") }
+                  pcm.frameCapacity >= sample.numSamples else { throw Issue(ui("音声を読み取れません")) }
             pcm.frameLength = AVAudioFrameCount(sample.numSamples)
             try feed(pcm,time:time)
         }
@@ -74,7 +74,7 @@ class AudioFeed {
             converter = AVAudioConverter(from: buffer.format, to: format)
         }
         let count = ceil(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate)
-        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)+32) else { throw Issue("音声形式を変換できません") }
+        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)+32) else { throw Issue(ui("音声形式を変換できません")) }
         var sent = false
         var error: NSError?
         converter.convert(to: out, error: &error) { _, status in
@@ -161,7 +161,7 @@ final class Channel: AudioFeed {
     override func consume(_ out: AVAudioPCMBuffer, time:Double?) throws {
         timeline.append(out,time:time,keep:voices != nil)
         if case .dropped = input.continuation.yield(AnalyzerInput(buffer: out)) {
-            throw Issue("音声処理が追いつきませんでした")
+            throw Issue(ui("音声処理が追いつきませんでした"))
         }
     }
     func finish() async throws {
@@ -204,7 +204,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?,
                meter: @escaping @MainActor (String, Double)->Void,
                status: @escaping @MainActor (String)->Void) async throws {
-        if mode != 2 { await status("マイクの許可を確認中…") }
+        if mode != 2 { await status(ui("マイクの許可を確認中…")) }
         try Task.checkCancellation()
         if mode != 2, !(await AVCaptureDevice.requestAccess(for: .audio)) { throw AudioAccess.microphone }
         // Request the display only for PC audio, before downloading or starting any analyzers.
@@ -212,16 +212,16 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
         if mode == 0 { display = nil }
         else {
             try Task.checkCancellation()
-            await status("PC音声の収録許可を確認中…")
+            await status(ui("PC音声の収録許可を確認中…"))
             guard let first = try await SCShareableContent.current.displays.first else {
-                throw Issue("PC音声を取得するディスプレイが見つかりません。")
+                throw Issue(ui("PC音声を取得するディスプレイが見つかりません。"))
             }
             display = first
         }
         #if WHISPER
         var decoder: WhisperDecoder?
         if receive != nil && recognizer == .whisper {
-            await status("Whisperを準備中…")
+            await status(ui("Whisperを準備中…"))
             decoder = try await WhisperDecoder.load(language)
         }
         #endif
@@ -240,17 +240,17 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
                     continue
                 }
                 #endif
-                await status("認識モデルを準備中…")
+                await status(ui("認識モデルを準備中…"))
                 let module = try await speechModule(language)
                 try Task.checkCancellation()
-                await status(name + "の認識を起動中…")
-                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw Issue("認識用の音声形式がありません") }
+                await status(ui(name) + ui("の認識を起動中…"))
+                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else { throw Issue(ui("認識用の音声形式がありません")) }
                 let pipe = Channel(name, module, format)
                 pipe.voices = voices
                 try await pipe.start(receive, failed)
                 feed = pipe
             } else {
-                guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else { throw Issue("音量を確認できません") }
+                guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else { throw Issue(ui("音量を確認できません")) }
                 feed = AudioFeed(name, format)
             }
             feed.meter = meter
@@ -258,11 +258,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
         }
         try Task.checkCancellation()
         if mode == 0, let mic = channels[.microphone] {
-            await status("マイクを起動中…")
+            await status(ui("マイクを起動中…"))
             try Task.checkCancellation()
             let node = engine.inputNode
             let fmt = node.outputFormat(forBus: 0)
-            guard fmt.channelCount > 0, fmt.sampleRate > 0 else { throw Issue("マイクを接続してください") }
+            guard fmt.channelCount > 0, fmt.sampleRate > 0 else { throw Issue(ui("マイクを接続してください")) }
             node.installTap(onBus: 0, bufferSize: 2048, format: fmt) { [weak self] b,_ in
                 do { try mic.feed(b) } catch { self?.report(error) }
             }
@@ -270,7 +270,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             try engine.start()
         } else if let display {
             try Task.checkCancellation()
-            await status("PC音声を起動中…")
+            await status(ui("PC音声を起動中…"))
             let config = SCStreamConfiguration()
             config.width = 2
             config.height = 2
@@ -325,7 +325,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
 
 func speechModule(_ language: String) async throws -> SpeechTranscriber {
     guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: language)) else {
-        throw Issue("このMacで選択した言語を認識できません")
+        throw Issue(ui("このMacで選択した言語を認識できません"))
     }
     let module = SpeechTranscriber(locale: locale, preset: .timeIndexedProgressiveTranscription)
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {

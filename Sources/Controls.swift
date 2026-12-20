@@ -31,7 +31,7 @@ import Carbon.HIToolbox
                 return noErr
             }
         }, 2, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        guard result == noErr else { failure = "ショートカットを登録できません"; return }
+        guard result == noErr else { failure = ui("ショートカットを登録できません"); return }
         for (index,code) in [kVK_ANSI_R,kVK_ANSI_P].enumerated() {
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: Self.signature, id: UInt32(index+1))
@@ -39,7 +39,7 @@ import Carbon.HIToolbox
                                              id, GetApplicationEventTarget(), 0, &ref)
             guard result == noErr, let ref else {
                 unregister()
-                failure = "キーを登録できません。他のアプリとの競合を確認してください。"
+                failure = ui("キーを登録できません。他のアプリとの競合を確認してください。")
                 return
             }
             keys.append(ref)
@@ -79,45 +79,45 @@ struct BarMenu: View {
     @Bindable var s: Store
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Text(s.busy ? s.phase : "TranscribeBar")
+        Text(s.busy ? ui(s.phase) : "TranscribeBar")
         if !s.error.isEmpty { Text(s.error) }
         else if !s.saveFailure.isEmpty { Text(s.saveFailure) }
         if s.recording {
-            Button(s.paused ? "再開" : "一時停止") { Task { await s.togglePause() } }
-            Button(s.panel == nil ? "字幕を表示" : "字幕を閉じる") { s.overlay() }
-            Button("収録を終了") { Task { await s.stop() } }
+            Button(s.paused ? ui("再開") : ui("一時停止")) { Task { await s.togglePause() } }
+            Button(s.panel == nil ? ui("字幕を表示") : ui("字幕を閉じる")) { s.overlay() }
+            Button(ui("収録を終了")) { Task { await s.stop() } }
         } else if s.preparing {
-            Button("開始を取り消す") { s.cancelStartup() }
+            Button(ui("開始を取り消す")) { s.cancelStartup() }
         } else if s.importing {
-            Button("ここまでで中断") { s.cancelImport() }
+            Button(ui("ここまでで中断")) { s.cancelImport() }
         } else if !s.busy {
-            Button("収録を開始（" + s.inputName + "）") { Task { await s.toggleRecording() } }
+            Button(ui("収録を開始（") + s.inputName + (AppLanguage.english ? ")" : "）")) { Task { await s.toggleRecording() } }
                 .disabled(!s.canQuickStart)
-            Menu("音声と字幕") {
-                Picker("入力", selection: $s.mode) {
-                    Text("マイク").tag(0)
-                    Text("マイク＋PC音声").tag(1)
-                    Text("PC音声").tag(2)
+            Menu(ui("音声と字幕")) {
+                Picker(ui("入力"), selection: $s.mode) {
+                    Text(ui("マイク")).tag(0)
+                    Text(ui("マイク＋PC音声")).tag(1)
+                    Text(ui("PC音声")).tag(2)
                 }
                 #if WHISPER
-                Picker("音声認識", selection: $s.recognizer) {
-                    ForEach(SpeechEngine.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker(ui("音声認識"), selection: $s.recognizer) {
+                    ForEach(SpeechEngine.allCases, id: \.self) { Text(ui($0.rawValue)).tag($0) }
                 }
                 #endif
-                Picker("発話", selection: $s.language) {
+                Picker(ui("発話"), selection: $s.language) {
                     ForEach(languages.keys.sorted(), id: \.self) { key in Text(languages[key]!).tag(key) }
                 }
-                Toggle("開始時に字幕を表示", isOn: $s.showCaptions)
+                Toggle(ui("開始時に字幕を表示"), isOn: $s.showCaptions)
             }.disabled(!s.canQuickStart)
         }
         if s.panel != nil {
             Divider()
-            Toggle("字幕をクリック透過", isOn:$s.clickThrough)
-            Button("字幕の位置とサイズをリセット") { s.resetCaptionFrame() }
-            if !s.recording { Button("字幕を閉じる") { s.overlay() } }
+            Toggle(ui("字幕をクリック透過"), isOn:$s.clickThrough)
+            Button(ui("字幕の位置とサイズをリセット")) { s.resetCaptionFrame() }
+            if !s.recording { Button(ui("字幕を閉じる")) { s.overlay() } }
         }
         Divider()
-        Button("メイン画面を開く") {
+        Button(ui("メイン画面を開く")) {
             if s.mini != nil { s.restoreMain() }
             else {
                 openWindow(id: "main")
@@ -125,17 +125,17 @@ struct BarMenu: View {
                 NSApp.activate(ignoringOtherApps: true)
             }
         }
-        Menu("グローバルショートカット") {
-            Toggle("有効にする", isOn: Binding(get: { s.shortcuts.enabled }, set: { value in
+        Menu(ui("グローバルショートカット")) {
+            Toggle(ui("有効にする"), isOn: Binding(get: { s.shortcuts.enabled }, set: { value in
                 s.shortcuts.setEnabled(value, store: s)
                 UserDefaults.standard.set(s.shortcuts.enabled, forKey: "globalShortcuts")
             }))
-            Text("⌃⌥⌘R　収録開始・終了")
-            Text("⌃⌥⌘P　一時停止・再開")
+            Text(ui("⌃⌥⌘R　収録開始・終了"))
+            Text(ui("⌃⌥⌘P　一時停止・再開"))
             if !s.shortcuts.failure.isEmpty { Text(s.shortcuts.failure) }
         }
         Divider()
-        Button("TranscribeBarを終了") { NSApp.terminate(nil) }
+        Button(ui("TranscribeBarを終了")) { NSApp.terminate(nil) }
     }
 }
 
@@ -170,10 +170,10 @@ struct BarMenu: View {
             var quit = true
             if store.hasUnsavedChanges {
                 let alert = NSAlert()
-                alert.messageText = "保存できていない変更があります"
-                alert.informativeText = "終了すると未保存の内容が失われます。メイン画面から保存を再試行するか、議事録を書き出してください。"
-                alert.addButton(withTitle:"戻る")
-                alert.addButton(withTitle:"保存せず終了")
+                alert.messageText = ui("保存できていない変更があります")
+                alert.informativeText = ui("終了すると未保存の内容が失われます。メイン画面から保存を再試行するか、議事録を書き出してください。")
+                alert.addButton(withTitle:ui("戻る"))
+                alert.addButton(withTitle:ui("保存せず終了"))
                 quit = alert.runModal() == .alertSecondButtonReturn
             }
             if !quit { store.quitting = false }

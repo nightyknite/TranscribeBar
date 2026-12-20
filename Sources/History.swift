@@ -24,7 +24,7 @@ final class History: @unchecked Sendable {
         var connection: OpaquePointer?
         guard sqlite3_open(url.path, &connection) == SQLITE_OK, let connection else {
             sqlite3_close(connection)
-            throw Issue("保存先を開けません。")
+            throw Issue(ui("保存先を開けません。"))
         }
         db = connection
         sqlite3_busy_timeout(db, 2000)
@@ -35,7 +35,7 @@ final class History: @unchecked Sendable {
             var version: Int32 = 0
             try query("PRAGMA user_version") { version = sqlite3_column_int($0,0) }
             guard version == 0 else {
-                guard version == 1 else { throw Issue("この履歴には新しいバージョンのアプリが必要です。") }
+                guard version == 1 else { throw Issue(ui("この履歴には新しいバージョンのアプリが必要です。")) }
                 return
             }
             // Schema and initial import commit together. A failed import can be retried.
@@ -95,12 +95,12 @@ final class History: @unchecked Sendable {
         try query("SELECT header, unfinished, id FROM meetings ORDER BY rowid DESC") { row in
             var meeting = try decode(Meeting.self, row)
             guard meeting.id.uuidString == String(cString:sqlite3_column_text(row,2)), meeting.lines.isEmpty else {
-                throw Issue("会議データが一致しません。")
+                throw Issue(ui("会議データが一致しません。"))
             }
             if sqlite3_column_int(row,1) != 0 { interrupted.insert(meeting.id) }
             try query("SELECT body,id FROM lines WHERE meeting=? ORDER BY position", [meeting.id.uuidString]) { record in
                 let line = try decode(Line.self, record)
-                guard line.id.uuidString == String(cString:sqlite3_column_text(record,1)) else { throw Issue("発言データが一致しません。") }
+                guard line.id.uuidString == String(cString:sqlite3_column_text(record,1)) else { throw Issue(ui("発言データが一致しません。")) }
                 meeting.lines.append(line)
             }
             meetings.append(meeting)
@@ -109,7 +109,7 @@ final class History: @unchecked Sendable {
     }
 
     private func decode<T: Decodable>(_ type: T.Type, _ row: OpaquePointer) throws -> T {
-        guard let bytes = sqlite3_column_blob(row,0) else { throw Issue("空の履歴データです。") }
+        guard let bytes = sqlite3_column_blob(row,0) else { throw Issue(ui("空の履歴データです。")) }
         return try decoder.decode(type, from: Data(bytes:bytes,count:Int(sqlite3_column_bytes(row,0))))
     }
 
@@ -140,7 +140,7 @@ final class History: @unchecked Sendable {
         case .delete(let id):
             try query("DELETE FROM meetings WHERE id=?", [id.uuidString])
         }
-        if sqlite3_changes(db) == 0 { throw Issue("保存対象が見つかりません。") }
+        if sqlite3_changes(db) == 0 { throw Issue(ui("保存対象が見つかりません。")) }
     }
 
     func write(_ changes: [Change]) async throws {

@@ -1,7 +1,7 @@
 import SwiftUI
 import Translation
 
-let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN":"中国語","fr-FR":"フランス語","de-DE":"ドイツ語","es-ES":"スペイン語"]
+let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国語"),"zh-CN":ui("中国語"),"fr-FR":ui("フランス語"),"de-DE":ui("ドイツ語"),"es-ES":ui("スペイン語")]
 
 @Observable @MainActor final class Store {
     private(set) var meetings = [Meeting]()
@@ -12,13 +12,13 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     var busy: Bool { !phase.isEmpty }
     var started = Date()
     var mode = 0
-    var language = "ja-JP"
+    var language = AppLanguage.english ? "en-US" : "ja-JP"
     var target = ""
     var error = "" { didSet { errorAccess = nil } }
     private(set) var errorAccess:AudioAccess?
     private func captureError(_ failure:Error, interrupted:Bool = false) {
         let denied = AudioAccess.denied(failure)
-        let prefix = interrupted ? "音声入力が中断しました。入力を確認して再開してください。\n" : ""
+        let prefix = interrupted ? ui("音声入力が中断しました。入力を確認して再開してください。\n") : ""
         error = prefix + (denied?.localizedDescription ?? failure.localizedDescription)
         errorAccess = denied
     }
@@ -105,20 +105,20 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     var canQuickStart: Bool {
         !quitting && saveFailure.isEmpty && !busy && !settingUp && !checking && error.isEmpty && mainWindow?.attachedSheet == nil && NSApp?.modalWindow == nil
     }
-    var inputName: String { mode == 0 ? "マイク" : mode == 1 ? "マイク＋PC音声" : "PC音声" }
+    var inputName: String { mode == 0 ? ui("マイク") : mode == 1 ? ui("マイク＋PC音声") : ui("PC音声") }
     private var checkJob: Task<Void,Never>?
     var checking: Bool { checkJob != nil }
     var checkMessage = "" { didSet { checkAccess = nil } }
     private(set) var checkAccess:AudioAccess?
     private func checkFailed(_ failure:Error) {
         let denied = AudioAccess.denied(failure)
-        checkMessage = denied.map { $0.rawValue + "の収録許可が必要です。" } ?? failure.localizedDescription
+        checkMessage = denied.map { ui($0.rawValue) + ui("の収録許可が必要です。") } ?? failure.localizedDescription
         checkAccess = denied
     }
     func checkInput() {
         guard !quitting, !busy, !checking else { return }
         levels = [:]
-        checkMessage = "準備中…"
+        checkMessage = ui("準備中…")
         let token = UUID()
         segment = token
         let probe = newSession { [weak self] failure in
@@ -135,9 +135,9 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
                     if self?.segment == token { self?.checkMessage = status }
                 })
                 try Task.checkCancellation()
-                checkMessage = "音量を確認中…"
+                checkMessage = ui("音量を確認中…")
                 try await Task.sleep(for: .seconds(15))
-                checkMessage = "確認が終了しました"
+                checkMessage = ui("確認が終了しました")
             } catch {
                 if !Task.isCancelled { checkFailed(error) }
             }
@@ -192,7 +192,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
             (meetings,recovered) = try db.load()
             history = db
         } catch {
-            saveFailure = "履歴を開けません。上書き防止のため保存を停止しました。"
+            saveFailure = ui("履歴を開けません。上書き防止のため保存を停止しました。")
             self.error = saveFailure + "\n" + error.localizedDescription
         }
         if meetings.isEmpty {
@@ -218,7 +218,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
                     try await history.write(batch)
                     pending.removeFirst(batch.count)
                 } catch {
-                    saveFailure = "未保存の変更があります。空き容量と保存先を確認してください。"
+                    saveFailure = ui("未保存の変更があります。空き容量と保存先を確認してください。")
                     self.error = saveFailure + "\n" + error.localizedDescription
                     return // Keep the failed transaction and all later changes in order.
                 }
@@ -329,7 +329,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         cancelSummary(selected)
         summarizedThrough[selected] = nil
         deleteCurrent()
-        if meetings.isEmpty { addMeeting(Meeting(title: "無題の会議")) }
+        if meetings.isEmpty { addMeeting(Meeting(title: ui("無題の会議"))) }
         select(meetings[0].id)
     }
     func start(_ title: String, file: URL? = nil, items: [Line] = []) async {
@@ -338,12 +338,12 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         if panel != nil { overlay() }
         recorded = 0
         levels = [:]
-        phase = "音声認識を準備中…"
+        phase = ui("音声認識を準備中…")
         if !target.isEmpty && target != language {
             let status = await LanguageAvailability().status(from: .init(identifier: language), to: .init(identifier: target))
             guard status == .installed else {
                 phase = ""
-                error = "翻訳言語を使用できません。システム設定で両言語をダウンロードするか、翻訳を「なし」にしてください。"
+                error = ui("翻訳言語を使用できません。システム設定で両言語をダウンロードするか、翻訳を「なし」にしてください。")
                 return
             }
         }
@@ -351,16 +351,16 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         aliases = [:]
         voices = nil
         if options.speakers {
-            phase = "話者モデルを準備中…"
+            phase = ui("話者モデルを準備中…")
             do { voices = try await VoiceGroups.load(from:modelLocation) }
             catch {
                 phase = ""
-                self.error = "話者モデルを読み込めません。「辞書と話者」で再取得するか推定をオフにしてください。\n" + error.localizedDescription
+                self.error = ui("話者モデルを読み込めません。「辞書と話者」で再取得するか推定をオフにしてください。\n") + error.localizedDescription
                 return
             }
         }
         let name = title.trimmingCharacters(in:.whitespacesAndNewlines)
-        let meeting = Meeting(title: name.isEmpty ? (file?.deletingPathExtension().lastPathComponent ?? ("会議 " + Date().formatted())) : name)
+        let meeting = Meeting(title: name.isEmpty ? (file?.deletingPathExtension().lastPathComponent ?? (ui("会議 ") + Date().formatted())) : name)
         chatFocus = nil
         let id = meeting.id
         let old = selected
@@ -387,14 +387,14 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         if let file {
             segment = UUID()
             let receive = receiver(file: true)
-            phase = "録音を文字起こし中…"
+            phase = ui("録音を文字起こし中…")
             importJob = Task {
                 do {
                     try await transcribeFile(file, language: language, voices:voices, recognizer: recognizer, receive: receive)
-                    if current.lines.isEmpty && !Task.isCancelled { error = "発言を検出できませんでした。" }
+                    if current.lines.isEmpty && !Task.isCancelled { error = ui("発言を検出できませんでした。") }
                 } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
                 draft = [:]
-                phase = "保存中…"
+                phase = ui("保存中…")
                 importJob = nil
                 voices = nil
                 if panel != nil { overlay() }
@@ -402,7 +402,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
                 if empty { deleteCurrent() }
                 else {
                     insertLines(items, at:0)
-                    if Task.isCancelled { rename(current.title + "（中断）") }
+                    if Task.isCancelled { rename(current.title + ui("（中断）")) }
                     acknowledge(id)
                 }
                 await flush()
@@ -448,7 +448,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         let token = UUID()
         segment = token
         let receive = receiver()
-        phase = previous == nil ? "収録を準備中…" : "再開を準備中…"
+        phase = previous == nil ? ui("収録を準備中…") : ui("再開を準備中…")
         let session = newSession { [weak self] failure in
             guard let self, self.segment == token else { return }
             if self.live {
@@ -502,7 +502,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
             await startSegment(previous: nil)
         }
         else if live {
-            await finishSegment("一時停止の準備中…")
+            await finishSegment(ui("一時停止の準備中…"))
             await flush()
             phase = "一時停止中"
         }
@@ -519,8 +519,8 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     }
     func stop() async {
         guard recording else { return }
-        if live { await finishSegment("議事録を整理中…") }
-        phase = "保存中…"
+        if live { await finishSegment(ui("議事録を整理中…")) }
+        phase = ui("保存中…")
         voices = nil
         acknowledge(selected)
         await flush()
@@ -580,7 +580,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
                 if translation === session {
                     translation = nil
                     guard selected == id, self.error.isEmpty else { return }
-                    self.error = "翻訳できません。システム設定で両言語をダウンロードしてください。\n" + error.localizedDescription
+                    self.error = ui("翻訳できません。システム設定で両言語をダウンロードしてください。\n") + error.localizedDescription
                 }
             }
         }
@@ -639,14 +639,18 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
             do {
                 try Task.checkCancellation()
                 let summary = try await ai.summarize(mode, previous, lines)
-                guard !summary.text.isEmpty else { throw Issue("この形式でまとめられる情報が見つかりませんでした。") }
-                if !Task.isCancelled, let i = meetings.firstIndex(where: { $0.id == id }) {
-                    meetings[i].summary = summary.text
-                    meetings[i].summaryQuotes = summary.quotes
-                    meetings[i].summaryTemplate = mode.rawValue
-                    saveHeader(i)
-                    summarizedThrough[id] = count
+                guard !Task.isCancelled, let i = meetings.firstIndex(where: { $0.id == id }) else { return }
+                // An empty selection is a valid result for new extractive minutes.
+                // Keep an existing summary if a manual regeneration found nothing.
+                let noHighlights = mode == .meeting && summary.quotes?.isEmpty == true
+                guard !summary.text.isEmpty || (noHighlights && meetings[i].summary.isEmpty) else {
+                    throw Issue(ui("この形式でまとめられる情報が見つかりませんでした。"))
                 }
+                meetings[i].summary = summary.text
+                meetings[i].summaryQuotes = summary.quotes
+                meetings[i].summaryTemplate = mode.rawValue
+                saveHeader(i)
+                summarizedThrough[id] = count
             } catch {
                 guard !Task.isCancelled else { return }
                 summaryProblems[id] = AIProblem.describe(error)
@@ -661,7 +665,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         chatFocus = nil
         let id = selected
         let snapshot = current
-        let entry = (scope == .meeting ? "あなた　" : "あなた（" + scope.rawValue + "）　") + question
+        let entry = (scope == .meeting ? ui("あなた　") : ui("あなた（") + ui(scope.rawValue) + (AppLanguage.english ? ")  " : "）　")) + question
         if chatFailure == nil || current.chat.last != entry {
             meetings[index].chat.append(entry)
             saveHeader(index)
@@ -681,7 +685,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
                         if meetings[i].chatSources == nil { meetings[i].chatSources = [:] }
                         meetings[i].chatSources?[position] = context.sources
                     }
-                    meetings[i].chat.append(answer)
+                    meetings[i].chat.append(context.annotated(answer))
                     saveHeader(i)
                 }
             } catch {
@@ -694,7 +698,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     func context(_ line: Line) -> String {
         guard let meeting = meetings.first(where: { $0.id == line.origin }),
               let j = meeting.lines.firstIndex(where: { $0.id == line.originLine }) else {
-            return "元の会議は見つかりませんでした。"
+            return ui("元の会議は見つかりませんでした。")
         }
         let range = max(0,j-1)..<min(meeting.lines.count,j+2)
         return ([meeting.title, meeting.date.formatted()] + range.map { i in

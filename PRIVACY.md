@@ -1,6 +1,6 @@
 # TranscribeBar プライバシーポリシー
 
-対象は macOS 版 v1.4.1 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
+対象は macOS 版 v1.5.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
 
 ## 収録する前に
 
@@ -29,3 +29,28 @@
 クリップボードの同期、クラウドフォルダ、共有先のサービス、画面共有やスクリーンショットを通じて内容が外部に伝わる場合があります。字幕やミニパネルが共有画面に映らない保証はありません。
 
 一般的な問い合わせは[プロジェクトのIssues](https://github.com/nightyknite/TranscribeBar/issues)へ、機密情報を含めずにお寄せください。脆弱性については [SECURITY.md](SECURITY.md) を参照してください。
+
+## English
+
+**TranscribeBar privacy policy for macOS v1.5.0**
+
+TranscribeBar needs no account. The app has no feature that submits meeting content to its developer or trains models on that content.
+
+Before recording, explain the purpose, storage location and intended audience to participants and obtain their consent. System audio can include other calls and notifications. Choose Mic for in-person conversations.
+
+### Local processing and storage
+
+The app uses microphone input, system audio or imported audio for level checks, speech recognition and optional speaker estimation. It does not save audio or screen video files. Imported files remain where you put them. Voice features are compared in memory. Estimated labels and edited names can remain in your history.
+
+Meeting titles, timestamps, transcripts, original text before edits, translations, notes, categories, summaries and meeting-specific chats are saved for review, search and recovery. Cross-meeting questions and answers are not saved in history. Preferences include dictionary rules, captions, default input and AI settings.
+
+History is stored in `~/Library/Application Support/JotBaton/meetings.sqlite3` and related files. There is no additional app-level encryption or automatic expiry. Protect your account, disk and backups. To delete a meeting, select it in History and choose Delete meeting in the top-right menu. Exports, tasks copied to other meetings, backups and legacy `meetings.json` files must be managed separately. Deletion does not guarantee secure erasure. Removing the app leaves history and preferences behind.
+
+### Network access and sharing
+
+- Speech recognition and translation run on the Mac. macOS may download language resources.
+- Summaries, titles and answers use an on-device Apple model or a local Ollama process at `127.0.0.1:11434`. Ollama receives relevant excerpts and questions. The app checks for local models and disabled cloud access. Review the software and logging settings of any server you run.
+- Optional downloads include speaker models from Hugging Face, Ollama from GitHub and AI models through Ollama. Hosts and delivery services can receive the requested file name and your IP address. Download requests do not include meeting content.
+- Copy for AI creates a local preview for copying or saving. Check names, contact details and confidential material before sharing. Regular copies and exports do not apply masking. Clipboard sync, cloud folders, sharing services, screenshots and screen sharing may expose content, including captions.
+
+Use [Issues](https://github.com/nightyknite/TranscribeBar/issues) for general questions without private information. For security concerns see [SECURITY.md](SECURITY.md#english).

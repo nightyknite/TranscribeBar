@@ -5,7 +5,7 @@ import CoreGraphics
 extension AudioAccess {
     var icon:String { self == .microphone ? "mic.fill" : "speaker.wave.2.fill" }
     var explanation:String {
-        self == .microphone ? "対面の会話や自分の声を拾います。" : "会議アプリや動画の再生音を拾います。通知音も含まれます。"
+        self == .microphone ? ui("対面の会話や自分の声を拾います。") : ui("会議アプリや動画の再生音を拾います。通知音も含まれます。")
     }
     var settings:String { self == .microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture" }
     @MainActor @discardableResult func openSettings() -> Bool {
@@ -85,17 +85,17 @@ struct SetupGuide:View {
             HStack(spacing:12) {
                 AppMark(size:72)
                 VStack(alignment:.leading,spacing:5) {
-                    Text("TranscribeBar を始める").font(.system(size:23,weight:.bold))
-                    Text("会議にBotを招待せず、このMacで文字起こしします。").foregroundStyle(sub)
-                    Text("この画面では収録を開始しません。").foregroundStyle(pine).font(.callout)
+                    Text(ui("TranscribeBar を始める")).font(.system(size:23,weight:.bold))
+                    Text(ui("会議にBotを招待せず、このMacで文字起こしします。")).foregroundStyle(sub)
+                    Text(ui("この画面では収録を開始しません。")).foregroundStyle(pine).font(.callout)
                 }
             }
             VStack(alignment:.leading,spacing:10) {
-                Text("起動時に使う音声").font(.headline)
-                Picker("入力元",selection:$mode) {
-                    Text("マイク").tag(0)
-                    Text("マイク ＋ PC音声").tag(1)
-                    Text("PC音声").tag(2)
+                Text(ui("起動時に使う音声")).font(.headline)
+                Picker(ui("入力元"),selection:$mode) {
+                    Text(ui("マイク")).tag(0)
+                    Text(ui("マイク ＋ PC音声")).tag(1)
+                    Text(ui("PC音声")).tag(2)
                 }.labelsHidden().pickerStyle(.segmented).controlSize(.large)
                     .disabled(requesting != nil)
             }
@@ -106,19 +106,19 @@ struct SetupGuide:View {
                 }
             }.padding(16).background(mist,in:RoundedRectangle(cornerRadius:14))
             VStack(alignment:.leading,spacing:8) {
-                Label("収録前に参加者の同意を得てください。",systemImage:"person.2").bold()
-                Text("ミニパネルの「文字起こしを開始」で収録できます。終了は「終了」またはメニューバーから操作できます。初回は認識モデルを取得することがあります。音声は保存せず、文字起こしはこのMacに保存します。")
-                Text("録音ファイルの読み込みやサンプルの確認には、どちらの許可も不要です。")
+                Label(ui("収録前に参加者の同意を得てください。"),systemImage:"person.2").bold()
+                Text(ui("ミニパネルの「文字起こしを開始」で収録できます。終了は「終了」またはメニューバーから操作できます。初回は認識モデルを取得することがあります。音声は保存せず、文字起こしはこのMacに保存します。"))
+                Text(ui("録音ファイルの読み込みやサンプルの確認には、どちらの許可も不要です。"))
             }.foregroundStyle(sub).font(.callout).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
             if !message.isEmpty {
                 Text(message).foregroundStyle(.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
             }
             Divider()
             HStack {
-                Button("あとで設定") { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button(ui("あとで設定")) { finish(nil) }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("状態を更新",systemImage:"arrow.clockwise") { refresh() }.buttonStyle(.link)
-                Button("設定を保存して開く") { finish(mode) }.buttonStyle(Solid()).keyboardShortcut(.defaultAction)
+                Button(ui("状態を更新"),systemImage:"arrow.clockwise") { refresh() }.buttonStyle(.link)
+                Button(ui("設定を保存して開く")) { finish(mode) }.buttonStyle(Solid()).keyboardShortcut(.defaultAction)
             }.disabled(requesting != nil)
         }.padding(24).frame(width:600).background(.white).foregroundStyle(ink).tint(pine)
         .onChange(of:mode,initial:true) { message = ""; refresh() }
@@ -133,14 +133,14 @@ struct SetupGuide:View {
                 .frame(width:36,height:36).background(.white,in:Circle())
             VStack(alignment:.leading,spacing:5) {
                 HStack(spacing:8) {
-                    Text(item.rawValue).font(.headline)
-                    Text(needed ? status.rawValue : "今回不要").font(.caption.bold())
+                    Text(ui(item.rawValue)).font(.headline)
+                    Text(needed ? ui(status.rawValue) : ui("今回不要")).font(.caption.bold())
                         .foregroundStyle(needed && status == .ready ? pine : sub)
                         .padding(.horizontal,7).padding(.vertical,3).background(.white,in:Capsule())
                 }
                 Text(item.explanation).font(.callout).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
                 if item == .system && needed {
-                    Text("「画面とシステムオーディオの収録」の許可が必要です。画面の映像は保存しません。")
+                    Text(ui("「画面とシステムオーディオの収録」の許可が必要です。画面の映像は保存しません。"))
                         .font(.caption).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
                 }
             }
@@ -149,21 +149,21 @@ struct SetupGuide:View {
                 VStack(spacing:8) {
                     if requesting == item { ProgressView().controlSize(.small) }
                     else if status == .pending {
-                        Button("許可をリクエスト") {
+                        Button(ui("許可をリクエスト")) {
                             guard preview == nil else { return }
                             requesting = item
                             Task {
                                 let ok = await item.request()
                                 requesting = nil
                                 refresh()
-                                message = ok ? "" : "システム設定でTranscribeBarを許可してください。設定後はアプリの再起動が必要な場合があります。"
+                                message = ok ? "" : ui("システム設定でTranscribeBarを許可してください。設定後はアプリの再起動が必要な場合があります。")
                             }
                         }.disabled(requesting != nil)
                     }
-                    Button("システム設定を開く") {
+                    Button(ui("システム設定を開く")) {
                         guard preview == nil else { return }
                         if !item.openSettings() {
-                            message = "システム設定の「プライバシーとセキュリティ」から権限を確認してください。"
+                            message = ui("システム設定の「プライバシーとセキュリティ」から権限を確認してください。")
                         }
                     }.buttonStyle(.link).font(.callout).disabled(requesting != nil)
                 }

@@ -34,7 +34,7 @@ extension Meeting {
     func output(_ format: Output) throws -> String {
         if format == .notes { return markdown }
         let rows = speech
-        guard !rows.isEmpty else { throw Issue("確定した発言がありません。メモは議事録形式で保存できます。") }
+        guard !rows.isEmpty else { throw Issue(ui("確定した発言がありません。メモは議事録形式で保存できます。")) }
         switch format {
         case .text:
             return rows.map { "[\($0.label)] \($0.text)" }.joined(separator: "\n")

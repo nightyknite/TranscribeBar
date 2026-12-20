@@ -150,7 +150,7 @@ struct SubtitleEntry: Identifiable, Equatable {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 3
         let body = parts(style.language)
-        let string = NSMutableAttributedString(string:(speaker ?? source) + "  ", attributes:[
+        let string = NSMutableAttributedString(string:(speaker ?? ui(source)) + "  ", attributes:[
             .foregroundColor:SubtitleColor.input.ink(source),
             .font:NSFont.systemFont(ofSize:max(11,style.size * 0.68),weight:.bold)])
         for (index,text) in body.enumerated() {
@@ -240,32 +240,32 @@ struct Caption: View {
                 HStack(spacing:10) {
                     Image(systemName:"captions.bubble.fill").foregroundStyle(.mint)
                     ViewThatFits(in:.horizontal) {
-                        Text(s.current.demo ? "字幕プレビュー" : s.paused ? "一時停止中" : "ライブ字幕").fixedSize()
-                        Text(s.current.demo ? "見本" : s.paused ? "停止" : "字幕").fixedSize()
+                        Text(s.current.demo ? ui("字幕プレビュー") : s.paused ? ui("一時停止中") : ui("ライブ字幕")).fixedSize()
+                        Text(s.current.demo ? ui("見本") : s.paused ? ui("停止") : ui("字幕")).fixedSize()
                     }.font(.headline)
                     Spacer(minLength:0)
-                    Picker("字幕の行数",selection:$style.limit) {
-                        ForEach([1,3,5],id:\.self) { n in Text("\(n)行").tag(n) }
-                        Text("履歴").tag(0)
+                    Picker(ui("字幕の行数"),selection:$style.limit) {
+                        ForEach([1,3,5],id:\.self) { n in Text((AppLanguage.english ? "\(n) lines" : "\(n)行")).tag(n) }
+                        Text(ui("履歴")).tag(0)
                     }.labelsHidden().pickerStyle(.segmented).frame(width:180)
                     if history {
                         Button { follow.toggle() } label: {
                             Image(systemName:follow ? "arrow.down.circle.fill" : "arrow.down.circle")
                                 .foregroundStyle(follow ? Color.mint : .white)
-                        }.help(follow ? "自動追従を停止" : "最新の発言に戻る")
+                        }.help(follow ? ui("自動追従を停止") : ui("最新の発言に戻る"))
                     }
                     Button { settings.toggle() } label: { Image(systemName:"slider.horizontal.3") }
-                        .help("字幕の設定").accessibilityLabel("字幕の設定")
+                        .help(ui("字幕の設定")).accessibilityLabel(ui("字幕の設定"))
                         .popover(isPresented:$settings) { CaptionSettings(s:s,style:style) }
                     Button { s.clickThrough = true } label: { Image(systemName:"cursorarrow.rays") }
-                        .help("クリック透過をオンにする（メニューバーから解除）").accessibilityLabel("クリック透過")
+                        .help(ui("クリック透過をオンにする（メニューバーから解除）")).accessibilityLabel(ui("クリック透過"))
                     Button { s.overlay() } label: { Image(systemName:"xmark.circle.fill").font(.title3) }
-                        .accessibilityLabel("字幕を閉じる")
+                        .accessibilityLabel(ui("字幕を閉じる"))
                 }.buttonStyle(.plain).padding(.horizontal,4).frame(height:28)
                     .background(Color.black.opacity(max(0,0.6-style.background)),in:RoundedRectangle(cornerRadius:8))
             }
             Group {
-                if entries.isEmpty && (!history || !s.current.lines.contains(where: { $0.origin == nil && $0.source != "メモ" })) { Text(s.paused ? "再開すると字幕が表示されます" : "音声を待っています…") }
+                if entries.isEmpty && (!history || !s.current.lines.contains(where: { $0.origin == nil && $0.source != "メモ" })) { Text(s.paused ? ui("再開すると字幕が表示されます") : ui("音声を待っています…")) }
                 else if history { historyView(entries) }
                 else { LastLines(entries:entries,style:style) }
             }.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.leading)
@@ -307,35 +307,35 @@ struct CaptionSettings: View {
     var body: some View {
         VStack(alignment:.leading,spacing:15) {
             HStack {
-                Label("字幕の設定",systemImage:"captions.bubble").font(.headline)
+                Label(ui("字幕の設定"),systemImage:"captions.bubble").font(.headline)
                 Spacer()
-                Button("初期設定に戻す") { style.reset() }.buttonStyle(.link)
+                Button(ui("初期設定に戻す")) { style.reset() }.buttonStyle(.link)
             }
-            slider("背景の濃さ",$style.background,0...1,0.01)
-            slider("文字の濃さ",$style.opacity,0.2...1,0.01)
-            slider("文字サイズ",$style.size,13...36,1)
-            Picker("書体",selection:$style.font) {
-                ForEach(SubtitleFont.allCases,id:\.self) { item in Text(item.rawValue).tag(item) }
+            slider(ui("背景の濃さ"),$style.background,0...1,0.01)
+            slider(ui("文字の濃さ"),$style.opacity,0.2...1,0.01)
+            slider(ui("文字サイズ"),$style.size,13...36,1)
+            Picker(ui("書体"),selection:$style.font) {
+                ForEach(SubtitleFont.allCases,id:\.self) { item in Text(ui(item.rawValue)).tag(item) }
             }.pickerStyle(.segmented)
             HStack {
-                Text("文字色")
+                Text(ui("文字色"))
                 Spacer()
                 ForEach(SubtitleColor.allCases,id:\.self) { shade in
                     Button { style.color = shade } label: {
                         Group {
-                            if shade == .input { Text("入力別").font(.caption.bold()).padding(.horizontal,6) }
+                            if shade == .input { Text(ui("入力別")).font(.caption.bold()).padding(.horizontal,6) }
                             else { Circle().fill(Color(nsColor:shade.ink(""))).frame(width:18,height:18) }
                         }.frame(minWidth:26,minHeight:26)
                             .overlay(Capsule().stroke(style.color == shade ? Color.mint : Color.clear,lineWidth:2))
-                    }.buttonStyle(.plain).help(shade.rawValue).accessibilityLabel(shade.rawValue)
+                    }.buttonStyle(.plain).help(ui(shade.rawValue)).accessibilityLabel(ui(shade.rawValue))
                 }
             }
-            Picker("翻訳",selection:$style.language) {
-                ForEach(SubtitleLanguage.allCases,id:\.self) { item in Text(item.rawValue).tag(item) }
+            Picker(ui("翻訳"),selection:$style.language) {
+                ForEach(SubtitleLanguage.allCases,id:\.self) { item in Text(ui(item.rawValue)).tag(item) }
             }.pickerStyle(.segmented)
             Divider()
-            Button("字幕の位置とサイズをリセット") { s.resetCaptionFrame() }
-            Text("クリック透過はメニューバーの「字幕をクリック透過」から解除できます。")
+            Button(ui("字幕の位置とサイズをリセット")) { s.resetCaptionFrame() }
+            Text(ui("クリック透過はメニューバーの「字幕をクリック透過」から解除できます。"))
                 .foregroundStyle(.secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
         }.padding(18).frame(width:340).preferredColorScheme(.dark).tint(.mint)
     }

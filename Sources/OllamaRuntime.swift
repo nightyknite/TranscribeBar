@@ -36,7 +36,7 @@ import Foundation
             temporary = file
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 try? FileManager.default.removeItem(at:file)
-                throw Ollama.Failure("Ollamaを取得できません。時間をおいて再試行してください。")
+                throw Ollama.Failure(ui("Ollamaを取得できません。時間をおいて再試行してください。"))
             }
         }
         defer { if archive == nil { try? FileManager.default.removeItem(at:temporary) } }
@@ -54,7 +54,7 @@ import Foundation
             hash.update(data:chunk)
         }
         guard hash.finalize().map({ String(format:"%02x",$0) }).joined() == digest else {
-            throw Ollama.Failure("Ollamaの取得ファイルを検証できませんでした。")
+            throw Ollama.Failure(ui("Ollamaの取得ファイルを検証できませんでした。"))
         }
         let staging = destination.deletingLastPathComponent().appending(path:UUID().uuidString)
         try FileManager.default.createDirectory(at:staging,withIntermediateDirectories:true)
@@ -67,7 +67,7 @@ import Foundation
         try tar.run()
         tar.waitUntilExit()
         guard tar.terminationStatus == 0, FileManager.default.isExecutableFile(atPath:staging.appending(path:"ollama").path) else {
-            throw Ollama.Failure("Ollamaを展開できませんでした。空き容量を確認してください。")
+            throw Ollama.Failure(ui("Ollamaを展開できませんでした。空き容量を確認してください。"))
         }
         do { try FileManager.default.moveItem(at:staging,to:destination) }
         catch {
@@ -90,13 +90,13 @@ import Foundation
                 if server?.isRunning != true { break }
             }
         }
-        throw Ollama.Failure("Ollamaを起動できませんでした。AI設定から再試行してください。")
+        throw Ollama.Failure(ui("Ollamaを起動できませんでした。AI設定から再試行してください。"))
     }
 
     private func start() throws {
         if server?.isRunning == true { return }
         guard let executable else {
-            throw Ollama.Failure("「Ollamaを準備」で本体を取得してください。")
+            throw Ollama.Failure(ui("「Ollamaを準備」で本体を取得してください。"))
         }
         let process = Process()
         process.executableURL = executable
@@ -120,7 +120,7 @@ import Foundation
         process.standardError = FileHandle.nullDevice
         #endif
         do { try process.run() }
-        catch { throw Ollama.Failure("Ollamaを起動できませんでした。AI設定から再試行してください。") }
+        catch { throw Ollama.Failure(ui("Ollamaを起動できませんでした。AI設定から再試行してください。")) }
         server = process
     }
 

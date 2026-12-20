@@ -26,17 +26,23 @@ enum Kind: String, CaseIterable, Codable {
     }
     static func explicitDecision(_ text: String) -> Bool {
         let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !["?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
-                "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら",
-                "要確認","仮決定","仮合意"," not ","never ","pending"].contains(where:t.contains) else { return false }
+        guard !isUncertain(t) else { return false }
         return t.range(of: #"(決定|確定|合意)(しました|します|した|です|となりました|となった)?[。！!\.\s]*$|決まりました[。！!\s]*$|^(we|the team) (have |has )?(agreed to|agreed on|decided to|decided on) "#, options:.regularExpression) != nil
+    }
+    private static func isUncertain(_ t: String) -> Bool {
+        ["?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
+                "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら",
+                "要確認","仮決定","仮合意","暫定","仮確定","不確定","未承認","条件付き",
+                "取消","白紙","一旦","いったん"," not ","never ","pending","tentative",
+                "provisional"," if ","unless ","subject to ","provided that ","cancelled","canceled"].contains(where:t.contains)
+            || t.range(of: #"^(?:we|the team) .*\b(but|however|depending on)\b"#,options:.regularExpression) != nil
     }
     static func detect(_ text: String) -> Self? {
         let t = text.lowercased()
         if ["？","?","要確認","未定","未確定","未解決","未決定","決まっていません","決定していません","未合意","pending"].contains(where: t.contains) { return .question }
         if explicitDecision(t) { return .decision }
         if ["までに","担当します","お願いします","対応します","todo","will ","i’ll","i'll"].contains(where: t.contains) { return .task }
-        if ["にします。","で進めます。"].contains(where:t.hasSuffix) { return .decision }
+        if ["にします。","で進めます。"].contains(where:t.hasSuffix), !isUncertain(t) { return .decision }
         return nil
     }
 }
@@ -59,10 +65,14 @@ struct Line: Identifiable, Codable {
     var recognizedText: String?
     var voiceID: String?
     var speaker: String?
-    var speakerName: String? { speaker ?? voiceID }
+    var speakerName: String? {
+        if let speaker { return speaker }
+        guard let voiceID else { return nil }
+        return AppLanguage.voiceLabel(voiceID)
+    }
     var displaySource: String {
-        guard let speakerName else { return source }
-        return speakerName + (speaker == nil ? "（推定）" : "") + " · " + source
+        guard let speakerName else { return AppLanguage.source(source) }
+        return speakerName + (speaker == nil ? ui("（推定）") : "") + " · " + AppLanguage.source(source)
     }
     var label: String { "\(stamp(seconds))  \(displaySource)" }
 }
@@ -96,26 +106,26 @@ struct Meeting: Identifiable, Codable {
     var transcript: String { lines.map { "[\($0.label)] \($0.text)" }.joined(separator: "\n") }
     var markdown: String {
         var parts = ["# \(title)", date.formatted()]
-        if !summary.isEmpty { parts.append("## AI要約\n\(summary)") }
+        if !summary.isEmpty { parts.append((AppLanguage.english ? "## AI summary\n\(summary)" : "## AI要約\n\(summary)")) }
         for k in Kind.allCases {
             let items = lines.filter { $0.kind == k }.map {
-                "- " + (k == .task ? ($0.done ? "[x] " : "[ ] ") : "") + $0.text + " （" + $0.label + "）"
+                "- " + (k == .task ? ($0.done ? "[x] " : "[ ] ") : "") + $0.text + (AppLanguage.english ? " (" + $0.label + ")" : " （" + $0.label + "）")
             }
-            if !items.isEmpty { parts.append("## " + k.rawValue + "\n" + items.joined(separator: "\n")) }
+            if !items.isEmpty { parts.append("## " + ui(k.rawValue) + "\n" + items.joined(separator: "\n")) }
         }
-        parts.append("## 文字起こし\n" + lines.map { "**\($0.label)**  \n" + $0.text + ($0.translation.isEmpty ? "" : "  \n" + $0.translation) }.joined(separator: "\n\n"))
+        parts.append(ui("## 文字起こし\n") + lines.map { "**\($0.label)**  \n" + $0.text + ($0.translation.isEmpty ? "" : "  \n" + $0.translation) }.joined(separator: "\n\n"))
         return parts.joined(separator: "\n\n")
     }
     static var example: Meeting {
-        var m = Meeting(title: "新機能リリース定例", demo: true)
-        m.summary = "先行公開は来週火曜に決定。初日は既存ユーザーに限定し、反応を見て公開範囲を広げます。"
+        var m = Meeting(title: ui("新機能リリース定例"), demo: true)
+        m.summary = ui("先行公開は来週火曜に決定。初日は既存ユーザーに限定し、反応を見て公開範囲を広げます。")
         for (i,t) in [
-            "今日は先行公開の日程と、初日にどこまで公開するかを決めましょう。",
-            "テストは順調です。月曜に最終チェックをすれば、翌日には出せそうです。",
-            "では先行公開は来週の火曜に決定しましょう。初日は既存ユーザー限定で進めます。",
-            "月曜の午前までに、私が案内メールの文面を共有します。",
-            "問い合わせが増えた場合の一次対応は、誰にお願いしましょうか？",
-            "サポートチームの体制を確認して、今日中に担当を決めましょう。"
+            ui("今日は先行公開の日程と、初日にどこまで公開するかを決めましょう。"),
+            ui("テストは順調です。月曜に最終チェックをすれば、翌日には出せそうです。"),
+            ui("では先行公開は来週の火曜に決定しましょう。初日は既存ユーザー限定で進めます。"),
+            ui("月曜の午前までに、私が案内メールの文面を共有します。"),
+            ui("問い合わせが増えた場合の一次対応は、誰にお願いしましょうか？"),
+            ui("サポートチームの体制を確認して、今日中に担当を決めましょう。")
         ].enumerated() {
             m.lines.append(Line(source: i%2 == 0 ? "マイク" : "PC音声", seconds: Double(i*16+3), text: t, kind: Kind.detect(t)))
         }

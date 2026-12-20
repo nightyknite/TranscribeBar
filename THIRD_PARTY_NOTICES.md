@@ -1,4 +1,4 @@
-# TranscribeBar v1.4.1 の第三者ソフトウェア
+# TranscribeBar v1.5.0 の第三者ソフトウェア
 
 ## アプリに含まれるもの
 
@@ -16,3 +16,9 @@
 - 推奨モデル qwen3:4b の[元モデル Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) はApache-2.0。利用するモデルごとに配布元の条件を確認してください。Ollama本体のライセンスは各モデルの利用許諾を兼ねません。
 
 macOSの音声認識、翻訳、Foundation Models、SQLiteなどはシステムが提供します。TranscribeBarの独自部分に関する通知は第三者のライセンスを変更しません。
+
+## English
+
+The app bundles whisper.cpp v1.9.6 with ggml and a quantized multilingual OpenAI Whisper Small model. The MIT notices are in Contents/Resources/whisper.cpp-LICENSE.txt and Whisper-LICENSE.txt.
+
+Optional downloads include the ReDimNet2-B6 Core ML speaker model and Ollama (MIT). The recommended qwen3:4b model is based on Qwen3-4B (Apache-2.0). Review the terms of each model separately. Links to the respective projects are listed above. macOS supplies speech recognition, translation, Foundation Models and SQLite.

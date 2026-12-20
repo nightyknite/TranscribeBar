@@ -1,0 +1,3 @@
+"NSMicrophoneUsageDescription" = "Transcribe your voice and in-person conversations on this Mac.";
+"NSAudioCaptureUsageDescription" = "Transcribe meeting audio and other sounds played on this Mac.";
+"NSSpeechRecognitionUsageDescription" = "Turn speech into captions and meeting transcripts.";

@@ -11,11 +11,11 @@ actor WhisperDecoder {
     static let modelName = "ggml-small-q5_1.bin"
 
     static func load(_ language: String, model: URL? = Bundle.main.url(forResource: modelName, withExtension: nil)) async throws -> WhisperDecoder {
-        guard let model else { throw Issue("Whisperモデルが見つかりません。Apple標準に切り替えてください。") }
+        guard let model else { throw Issue(ui("Whisperモデルが見つかりません。Apple標準に切り替えてください。")) }
         let data = try Data(contentsOf: model, options: .mappedIfSafe)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard hash == "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb" else {
-            throw Issue("Whisperモデルを検証できません。Apple標準に切り替えてください。")
+            throw Issue(ui("Whisperモデルを検証できません。Apple標準に切り替えてください。"))
         }
         try Task.checkCancellation()
         return try WhisperDecoder(language, data: data)
@@ -28,15 +28,38 @@ actor WhisperDecoder {
         let loaded = data.withUnsafeBytes { bytes in
             whisper_init_from_buffer_with_params(UnsafeMutableRawPointer(mutating: bytes.baseAddress), bytes.count, settings)
         }
-        guard let loaded else { throw Issue("Whisperの起動に失敗しました。Apple標準に切り替えてください。") }
+        guard let loaded else { throw Issue(ui("Whisperの起動に失敗しました。Apple標準に切り替えてください。")) }
         context = loaded
     }
     deinit { whisper_free(context) }
 
+    // At 16 kHz compare samples 0.25 ms apart. This rejects DC and
+    // low-level mains hum without changing the audio or its timestamps.
+    // Require several changes in two 20 ms frames so a click isn't speech.
+    static func hasActivity(_ samples: [Float]) -> Bool {
+        guard samples.count >= 1600 else { return false }
+        var activeFrames = 0
+        var aboveFloor = false
+        for start in stride(from:0,to:samples.count,by:320) {
+            let end = min(start + 320, samples.count)
+            var changes = 0
+            for i in start..<end {
+                if abs(samples[i]) > 0.002 { aboveFloor = true }
+                if i >= start + 4 && abs(samples[i] - samples[i-4]) > 0.00055 {
+                    changes += 1
+                }
+                if changes >= 8 && aboveFloor { break }
+            }
+            if changes >= 8 { activeFrames += 1 }
+            if activeFrames >= 2 && aboveFloor { return true }
+        }
+        return false
+    }
+
     func recognize(_ samples: [Float]) throws -> [Utterance] {
         try Task.checkCancellation()
         // Avoid inventing text during silence and pad short final phrases for the encoder.
-        guard samples.count >= 1600, samples.contains(where: { abs($0) > 0.002 }) else { return [] }
+        guard Self.hasActivity(samples) else { return [] }
         let audio = samples.count >= 16000 ? samples : samples + [Float](repeating: 0, count: 16000-samples.count)
         var params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY)
         params.n_threads = Int32(min(4, ProcessInfo.processInfo.activeProcessorCount))
@@ -54,7 +77,7 @@ actor WhisperDecoder {
             return whisper_full(context, params, audio, Int32(audio.count))
         }
         try Task.checkCancellation()
-        guard result == 0 else { throw Issue("Whisperで音声を処理できませんでした。") }
+        guard result == 0 else { throw Issue(ui("Whisperで音声を処理できませんでした。")) }
         let duration = Double(samples.count) / 16000
         var parts = [Utterance]()
         for i in 0..<whisper_full_n_segments(context) {
@@ -183,7 +206,7 @@ struct WhisperOutput {
         let file = try AVAudioFile(forReading: url)
         let rate = file.processingFormat.sampleRate
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: UInt32(rate)) else {
-            throw Issue("録音を読み込めません。")
+            throw Issue(ui("録音を読み込めません。"))
         }
         var window = WhisperWindow(file: true)
         while file.framePosition < file.length {
@@ -191,7 +214,7 @@ struct WhisperOutput {
             try file.read(into: buffer)
             guard buffer.frameLength > 0 else { break }
             let pcm = AudioTimeline.mono(buffer)
-            guard !pcm.isEmpty else { throw Issue("録音の音声形式を変換できません。") }
+            guard !pcm.isEmpty else { throw Issue(ui("録音の音声形式を変換できません。")) }
             try await process(window.append(pcm))
         }
         try await process(window.append([], finish: true))
@@ -206,7 +229,7 @@ final class WhisperChannel: AudioFeed {
     init(_ output: WhisperOutput, failed: @escaping CaptureFailure) throws {
         self.output = output
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
-            throw Issue("Whisper用の音声形式を準備できません。")
+            throw Issue(ui("Whisper用の音声形式を準備できません。"))
         }
         consumer = Task { [stream = input.stream] in
             var window = WhisperWindow(file: false)
@@ -226,7 +249,7 @@ final class WhisperChannel: AudioFeed {
     override func consume(_ buffer: AVAudioPCMBuffer, time: Double?) throws {
         output.timeline.append(buffer, time: time, keep: false)
         if case .dropped = input.continuation.yield(AudioTimeline.mono(buffer)) {
-            throw Issue("Whisperの認識が追いつきません。Apple標準での収録をお試しください。")
+            throw Issue(ui("Whisperの認識が追いつきません。Apple標準での収録をお試しください。"))
         }
     }
     func finish(discard: Bool) async {

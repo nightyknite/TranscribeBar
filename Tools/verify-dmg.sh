@@ -23,9 +23,13 @@ app="$mount/TranscribeBar.app"
 [[ $(readlink "$mount/Applications") == /Applications ]]
 [[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]]
 [[ -s "$app/Contents/Resources/TranscribeBar.icns" ]]
-for document in LICENSE PRIVACY.md TERMS.md SECURITY.md THIRD_PARTY_NOTICES.md; do
+for document in ja.lproj/InfoPlist.strings en.lproj/{InfoPlist,Localizable}.strings LICENSE PRIVACY.md TERMS.md SECURITY.md THIRD_PARTY_NOTICES.md; do
     [[ -s "$app/Contents/Resources/$document" ]]
-    cmp "$root/$document" "$app/Contents/Resources/$document"
+    case "$document" in
+        *.lproj/*) original="$root/Resources/$document" ;;
+        *) original="$root/$document" ;;
+    esac
+    cmp "$original" "$app/Contents/Resources/$document"
 done
 [[ -s "$app/Contents/Resources/Whisper-LICENSE.txt" && -s "$app/Contents/Resources/whisper.cpp-LICENSE.txt" ]]
 echo "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  $app/Contents/Resources/ggml-small-q5_1.bin" | shasum -a 256 -c -

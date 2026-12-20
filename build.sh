@@ -16,6 +16,13 @@ if [[ ! -f build/TranscribeBar.icns || Tools/Icon.swift -nt build/TranscribeBar.
 fi
 cp build/TranscribeBar.icns "$app/Contents/Resources/"
 cp LICENSE PRIVACY.md TERMS.md SECURITY.md THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
+for locale in ja en; do
+    mkdir -p "$app/Contents/Resources/$locale.lproj"
+    for strings in Resources/"$locale.lproj"/*.strings; do
+        plutil -lint "$strings"
+        cp "$strings" "$app/Contents/Resources/$locale.lproj/"
+    done
+done
 cp Info.plist "$app/Contents/"
 source Tools/whisper.sh
 cp "$model" "$app/Contents/Resources/"

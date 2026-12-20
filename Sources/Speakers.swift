@@ -14,7 +14,7 @@ enum SpeakerModel {
         for (path,digest) in files {
             let data = try Data(contentsOf:package.appending(path:path),options:.mappedIfSafe)
             guard SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined() == digest else {
-                throw Issue("話者モデルの検証に失敗しました。再ダウンロードしてください。")
+                throw Issue(ui("話者モデルの検証に失敗しました。再ダウンロードしてください。"))
             }
         }
     }
@@ -30,7 +30,7 @@ enum SpeakerModel {
         for key in files.keys.sorted() {
             try Task.checkCancellation()
             let (url,res) = try await session.download(from:URL(string:base + name + "/" + key)!)
-            guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw Issue("話者モデルを取得できません。") }
+            guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw Issue(ui("話者モデルを取得できません。")) }
             try fm.moveItem(at:url,to:tmp.appending(path:key))
         }
         try verify(tmp)
@@ -153,7 +153,7 @@ actor VoiceGroups {
         }
         let input = try MLDictionaryFeatureProvider(dictionary:["audio":audio])
         guard let output = try model.prediction(from:input).featureValue(for:"embedding")?.multiArrayValue else {
-            throw Issue("話者モデルの出力を取得できません。")
+            throw Issue(ui("話者モデルの出力を取得できません。"))
         }
         return clusters.label((0..<output.count).map { output[$0].floatValue }, source:source, canEnroll:sample.canEnroll)
     }

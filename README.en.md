@@ -1,0 +1,59 @@
+# <img src="docs/icon.png" width="56" alt=""> TranscribeBar
+
+[日本語](README.md) · English
+
+Transcribe a conversation, call or video on your Mac without inviting a bot. Choose the microphone, system audio, or both. Read live captions and save the transcript locally. Requires Apple silicon and macOS 26 or later.
+
+![Choose a source, language and captions](docs/mini-en.png)
+
+## First recording
+
+1. Open TranscribeBar. The first-run guide lets you check permissions before recording. Get consent from everyone involved.
+2. Choose **Mic** for an in-person conversation, **System audio** for a video, or **Both** for a call. System audio can include notifications. Use headphones to reduce echo.
+3. Select the spoken language and turn on **Captions** if needed. Click **Start transcription**.
+4. Check the meters on the floating bar. You can pause, resume or toggle captions. Click **Stop** to finish. Closing the main window leaves recording active.
+
+![Recording bar with two audio meters](docs/live-en.png)
+
+Choose **History** to try the sample, or **Import audio** to transcribe an existing file. Neither requires microphone or system audio access.
+
+## Language and recognition
+
+The app follows your Mac’s preferred language. To override it, choose TranscribeBar under System Settings → General → Language & Region → Applications, select English or Japanese, then reopen the app. You can change the spoken language independently for each recording.
+
+- **Apple** shows partial captions as you speak. Your Mac may need to download a speech model first.
+- **Whisper Small** runs locally using the bundled model. It transcribes at pauses or after roughly eight seconds of continuous live audio. Very quiet speech may be missed.
+- To translate captions, download both languages and choose a target in **Advanced**. Captions can appear in screen shares and screenshots.
+
+## Review and export
+
+Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
+
+Choose **Settings → AI and titles** to use Apple Intelligence or a local Ollama model. AI is optional for transcription. Check decisions, owners and deadlines against the original discussion.
+
+| Action | Result |
+| --- | --- |
+| Copy transcript | Finalized speech with timestamps and source labels |
+| Save | TXT, Markdown notes, SRT captions or JSON speech records |
+| Copy for AI… | Preview a prompt and JSON Lines transcript, then copy or save Markdown |
+
+Copy for AI does not send anything automatically. Check masking before sharing. Other exports contain unmasked data. JSON field names stay the same, but source labels follow the interface language.
+
+## Data and access
+
+Audio and screen video are not saved by the app. Local history is stored under `~/Library/Application Support/JotBaton/` without app-level encryption. If system audio fails, check System Settings → Privacy & Security → Screen & System Audio Recording, allow the installed copy of TranscribeBar and restart it.
+
+[Privacy](PRIVACY.md#english) · [Draft terms](TERMS.md#english) · [Security](SECURITY.md#english) · [Third-party notices](THIRD_PARTY_NOTICES.md#english)
+
+## Developer build
+
+The authors reserve rights to the original work. Publishing source and build instructions grants no additional license. Review [LICENSE](LICENSE) before use.
+
+For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The first build downloads and verifies whisper.cpp and the multilingual Whisper Small model. From the repository root run
+
+```sh
+bash build.sh
+open build/1.5.0/TranscribeBar.app
+```
+
+This creates a locally signed development build. The local DMG is not notarized for distribution.

@@ -3,6 +3,14 @@ import FoundationModels
 
 @main struct ChatCheck {
     @MainActor static func main() async throws {
+        let proposal = try ChatScope.meeting.context("先行公開はいつですか？", in:.example)
+        precondition(proposal.prompt.contains("提案を含む"))
+        let number = proposal.proposals.keys.first!
+        precondition(proposal.annotated("来週です。[\(number)]").contains("前後の発言"))
+        let fallback = proposal.annotated("来週の火曜に決定されています。")
+        precondition(fallback.contains("決定しましょう") && !fallback.contains("決定されています"))
+        let other = proposal.sources.indices.map { $0 + 1 }.first { proposal.proposals[$0] == nil }!
+        precondition(proposal.annotated("回答[\(other)]") == "回答[\(other)]")
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let path = folder.appending(path: "meetings.json")
@@ -81,6 +89,19 @@ import FoundationModels
         try await waitForAI()
         precondition(store.summaryProblem == nil && Store(path: path).current.summary == "更新後の要約")
         print("Manual retry, meeting isolation, question-only and summary-only inputs OK")
+        let short = Meeting(title:"挨拶",lines:[Line(source:"マイク",seconds:0,text:"こんにちは。")])
+        store.addMeeting(short)
+        store.select(short.id)
+        store.ai.summarize = { _,_,_ in LocalSummary.Result(quotes:[]) }
+        store.summarize()
+        try await waitForAI()
+        precondition(store.summaryProblem == nil && store.current.summaryQuotes?.isEmpty == true)
+        precondition(Store(path:path).current.summaryQuotes?.isEmpty == true)
+        store.select(meeting.id)
+        store.summarize(refresh:true)
+        try await waitForAI()
+        precondition(store.current.summary == "更新後の要約" && store.summaryProblem != nil)
+        print("Empty highlights persisted, previous summary protected OK")
         store.ai.answer = { _,_ in throw blocked }
         store.error = "音声の警告"
         precondition(store.ask("質問"))
@@ -96,7 +117,7 @@ import FoundationModels
         store.quitting = true
         await store.stop()
         try await waitForAI()
-        precondition(store.error.isEmpty && Store(path: path).current.lines.count == 44)
+        precondition(store.error.isEmpty && Store(path: path).meetings.first(where: { $0.id == meeting.id })?.lines.count == 44)
         print("Audio alert retained, quit saves final line without starting generation")
         if CommandLine.arguments.contains("--model") {
             let ai = MeetingAI()
@@ -104,7 +125,7 @@ import FoundationModels
             let prompt = try ChatScope.meeting.context("先行公開はいつですか？", in: .example).prompt
             let answer = try await ai.answer(.meeting, prompt)
             precondition(!answer.isEmpty)
-            print("Sample meeting:", answer)
+            print("Sample meeting:", proposal.annotated(answer))
             let reply = try await ai.answer(.question, ChatScope.question.context("日本の首都は？", in: .example).prompt)
             precondition(!reply.isEmpty)
             print("Question only:", reply)

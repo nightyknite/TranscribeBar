@@ -9,30 +9,30 @@ struct OrganizationEditor: View {
 
     var body:some View {
         VStack(alignment:.leading,spacing:16) {
-            Label("フォルダとタグ",systemImage:"folder").font(.title2.bold())
+            Label(ui("フォルダとタグ"),systemImage:"folder").font(.title2.bold())
             Text(meeting.title).foregroundStyle(sub).lineLimit(1)
-            Text("フォルダ").bold()
+            Text(ui("フォルダ")).bold()
             HStack {
-                TextField("新しいフォルダ名・空欄で未分類",text:$folder)
-                Menu("選択") {
-                    Button("未分類") { folder = "" }
+                TextField(ui("新しいフォルダ名・空欄で未分類"),text:$folder)
+                Menu(ui("選択")) {
+                    Button(ui("未分類")) { folder = "" }
                     ForEach(store.folders,id:\.self) { name in Button(name) { folder = name } }
                 }.fixedSize()
             }
-            Text("タグ").bold()
+            Text(ui("タグ")).bold()
             HStack {
-                TextField("カンマで区切って入力",text:$tags)
-                Menu("追加") {
+                TextField(ui("カンマで区切って入力"),text:$tags)
+                Menu(ui("追加")) {
                     ForEach(store.allTags,id:\.self) { tag in
                         Button(tag) { tags = LibraryFilter.parseTags(tags + "," + tag).joined(separator:"、") }
                     }
                 }.fixedSize().disabled(store.allTags.isEmpty)
             }
-            Text("この会議にだけ適用されます。次回から同じ名前を選べます。").foregroundStyle(sub).font(.callout)
+            Text(ui("この会議にだけ適用されます。次回から同じ名前を選べます。")).foregroundStyle(sub).font(.callout)
             HStack {
                 Spacer()
-                Button("キャンセル") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") {
+                Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("保存")) {
                     store.organize(meeting.id,folder:folder,tags:tags)
                     dismiss()
                 }.keyboardShortcut(.defaultAction).buttonStyle(Solid())
@@ -71,27 +71,27 @@ struct LibraryView: View {
     var body:some View {
         VStack(alignment:.leading,spacing:15) {
             HStack {
-                Label("会議ライブラリ",systemImage:"books.vertical").font(.title2.bold())
+                Label(ui("会議ライブラリ"),systemImage:"books.vertical").font(.title2.bold())
                 Spacer()
-                Picker("表示",selection:$filter.page) {
-                    ForEach(LibraryPage.allCases,id:\.self) { page in Text(page.rawValue).tag(page) }
+                Picker(ui("表示"),selection:$filter.page) {
+                    ForEach(LibraryPage.allCases,id:\.self) { page in Text(ui(page.rawValue)).tag(page) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width:304).controlSize(.large)
                 Spacer()
-                Button("閉じる") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(ui("閉じる")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
             filters
             if filter.page == .ask { askBox }
             HStack {
                 if working { ProgressView().controlSize(.small) }
                 else {
-                    Text("\(groups.count) 会議").bold().foregroundStyle(pine)
-                    if filter.page == .tasks { Text("\(groups.reduce(0) { $0 + $1.hits.count }) 件のタスク") }
+                    Text((AppLanguage.english ? "\(groups.count) meetings" : "\(groups.count) 会議")).bold().foregroundStyle(pine)
+                    if filter.page == .tasks { Text((AppLanguage.english ? "\(groups.reduce(0) { $0 + $1.hits.count }) tasks" : "\(groups.reduce(0) { $0 + $1.hits.count }) 件のタスク")) }
                 }
                 Spacer()
                 switch filter.page {
-                case .search: Text("検索結果をクリックして元の記録へ")
-                case .tasks: Toggle("完了済みも表示",isOn:$filter.includeDone)
-                case .ask: Text("対象は確定した発言のみ ・ サンプルを除く")
+                case .search: Text(ui("検索結果をクリックして元の記録へ"))
+                case .tasks: Toggle(ui("完了済みも表示"),isOn:$filter.includeDone)
+                case .ask: Text(ui("対象は確定した発言のみ ・ サンプルを除く"))
                 }
             }.foregroundStyle(sub).font(.callout)
             ScrollView {
@@ -101,8 +101,8 @@ struct LibraryView: View {
                     if filter.page == .ask && !sources.isEmpty {
                         answerCard
                     } else if groups.isEmpty && !working {
-                        ContentUnavailableView(filter.page == .tasks ? "対象のタスクがありません" : "対象の会議がありません",
-                            systemImage:"magnifyingglass",description:Text("キーワードや絞り込み条件を変更してみてください。"))
+                        ContentUnavailableView(filter.page == .tasks ? ui("対象のタスクがありません") : ui("対象の会議がありません"),
+                            systemImage:"magnifyingglass",description:Text(ui("キーワードや絞り込み条件を変更してみてください。")))
                             .frame(maxWidth:.infinity).padding(.top,50)
                     } else if displayed == filter {
                         ForEach(groups) { group in card(group) }
@@ -110,7 +110,7 @@ struct LibraryView: View {
                 }.padding(12)
             }.background(mist,in:RoundedRectangle(cornerRadius:14))
             if filter.page == .tasks {
-                Text("チェックで完了。取り消すには「完了済みも表示」をオンにします。引き継いだタスクは会議ごとに管理します。サンプルは対象外です。")
+                Text(ui("チェックで完了。取り消すには「完了済みも表示」をオンにします。引き継いだタスクは会議ごとに管理します。サンプルは対象外です。"))
                     .foregroundStyle(sub).font(.caption)
             }
         }.padding(22).frame(width:870,height:590).background(.white)
@@ -128,22 +128,22 @@ struct LibraryView: View {
         HStack(spacing:10) {
             HStack {
                 Image(systemName:"magnifyingglass").foregroundStyle(sub)
-                TextField(filter.page == .ask ? "対象の会議名・発言を絞り込み" : "会議名・発言・話者などを検索",text:$filter.query)
+                TextField(filter.page == .ask ? ui("対象の会議名・発言を絞り込み") : ui("会議名・発言・話者などを検索"),text:$filter.query)
                     .textFieldStyle(.plain).focused($typing)
                 if !filter.query.isEmpty {
                     Button { filter.query = "" } label: { Image(systemName:"xmark.circle.fill") }.buttonStyle(.plain)
                 }
             }.padding(10).background(mist,in:RoundedRectangle(cornerRadius:9))
-            Picker("フォルダ",selection:$filter.folder) {
-                Text("すべてのフォルダ").tag(String?.none)
-                Text("未分類").tag(Optional(""))
+            Picker(ui("フォルダ"),selection:$filter.folder) {
+                Text(ui("すべてのフォルダ")).tag(String?.none)
+                Text(ui("未分類")).tag(Optional(""))
                 ForEach(store.folders,id:\.self) { Text($0).tag(Optional($0)) }
             }.labelsHidden().frame(width:165)
-            Picker("タグ",selection:$filter.tag) {
-                Text("すべてのタグ").tag(String?.none)
+            Picker(ui("タグ"),selection:$filter.tag) {
+                Text(ui("すべてのタグ")).tag(String?.none)
                 ForEach(store.allTags,id:\.self) { Text("#" + $0).tag(Optional($0)) }
             }.labelsHidden().frame(width:145)
-            Button("リセット") { filter = LibraryFilter(page:filter.page) }
+            Button(ui("リセット")) { filter = LibraryFilter(page:filter.page) }
         }.controlSize(.large)
     }
 
@@ -151,17 +151,17 @@ struct LibraryView: View {
         VStack(alignment:.leading,spacing:8) {
             HStack(spacing:10) {
                 Button { open(group.id) } label: {
-                    Text(group.title.isEmpty ? "無題の会議" : group.title).font(.headline).lineLimit(1)
+                    Text(group.title.isEmpty ? ui("無題の会議") : group.title).font(.headline).lineLimit(1)
                 }.buttonStyle(.plain)
                 Text(group.date.formatted()).font(.caption).foregroundStyle(sub)
                 Spacer()
                 if !group.detail.isEmpty { Text(group.detail).foregroundStyle(pine).font(.callout).lineLimit(1) }
                 if filter.page == .ask {
-                    Text("\(group.hits.count) 発言").foregroundStyle(sub)
+                    Text((AppLanguage.english ? "\(group.hits.count) entries" : "\(group.hits.count) 発言")).foregroundStyle(sub)
                 } else {
                     Button { editing = store.meetings.first { $0.id == group.id } } label: {
                         Image(systemName:"folder.badge.plus").foregroundStyle(pine)
-                    }.buttonStyle(.plain).help("フォルダとタグを編集")
+                    }.buttonStyle(.plain).help(ui("フォルダとタグを編集"))
                 }
             }
             if filter.page != .ask {
@@ -175,7 +175,7 @@ struct LibraryView: View {
                                 revision += 1
                             } label: {
                                 Image(systemName:line.done ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(pine)
-                            }.buttonStyle(.plain).help(line.done ? "未完了に戻す" : "完了にする")
+                            }.buttonStyle(.plain).help(line.done ? ui("未完了に戻す") : ui("完了にする"))
                         }
                         Button { open(group.id,hit) } label: {
                             VStack(alignment:.leading,spacing:5) {
@@ -189,11 +189,11 @@ struct LibraryView: View {
                 if group.hits.count > 4 {
                     HStack {
                         if count < group.hits.count {
-                            Button("さらに\(min(group.hits.count-count,20))件を表示") { limits[group.id] = count + 20 }
+                            Button((AppLanguage.english ? "Show \(min(group.hits.count-count,20)) more" : "さらに\(min(group.hits.count-count,20))件を表示")) { limits[group.id] = count + 20 }
                         }
-                        if count > 4 { Button("折りたたむ") { limits[group.id] = nil } }
+                        if count > 4 { Button(ui("折りたたむ")) { limits[group.id] = nil } }
                         Spacer()
-                        Text("全\(group.hits.count)件").font(.caption).foregroundStyle(sub)
+                        Text((AppLanguage.english ? "\(group.hits.count) total" : "全\(group.hits.count)件")).font(.caption).foregroundStyle(sub)
                     }.buttonStyle(.link)
                 }
             }
@@ -236,20 +236,20 @@ struct LibraryView: View {
     private var askBox:some View {
         VStack(alignment:.leading,spacing:9) {
             HStack {
-                TextField("例：前回から公開予定日はどう変わった？",text:$question)
+                TextField(ui("例：前回から公開予定日はどう変わった？"),text:$question)
                     .textFieldStyle(.roundedBorder).disabled(requesting)
                     .onSubmit { if canAsk { requesting = true } }
                     .onChange(of:question) { sources = []; response = ""; problem = "" }
                 if requesting {
                     ProgressView().controlSize(.small)
-                    Button("中止") { requesting = false; sources = [] }
+                    Button(ui("中止")) { requesting = false; sources = [] }
                 } else {
-                    Button("質問する") { requesting = true }.buttonStyle(Solid()).disabled(!canAsk).opacity(canAsk ? 1 : 0.45)
+                    Button(ui("質問する")) { requesting = true }.buttonStyle(Solid()).disabled(!canAsk).opacity(canAsk ? 1 : 0.45)
                 }
             }.controlSize(.large)
-            Text(!store.aiAvailable ? "「設定」→「AIと自動タイトル」で利用するAIを選んでください。" :
-                    question.count > 300 ? "質問は300文字以内にしてください。" :
-                    "対象から最大8件の発言を抜粋してMac上で回答します。発言と照合してください。質問と回答は保存しません。")
+            Text(!store.aiAvailable ? ui("「設定」→「AIと自動タイトル」で利用するAIを選んでください。") :
+                    question.count > 300 ? ui("質問は300文字以内にしてください。") :
+                    ui("対象から最大8件の発言を抜粋してMac上で回答します。発言と照合してください。質問と回答は保存しません。"))
                 .foregroundStyle(sub).font(.callout)
         }
     }
@@ -260,15 +260,15 @@ struct LibraryView: View {
     private var answerCard:some View {
         VStack(alignment:.leading,spacing:10) {
             if !response.isEmpty {
-                Label("回答",systemImage:"sparkles").foregroundStyle(pine).bold()
+                Label(ui("回答"),systemImage:"sparkles").foregroundStyle(pine).bold()
                 Text(response.replacingOccurrences(of:"**",with:"")).lineSpacing(5).textSelection(.enabled)
                 Divider()
             }
-            Text("参照した発言").bold()
+            Text(ui("参照した発言")).bold()
             ForEach(sources) { item in
                 Button { open(item.hit.meeting,item.hit) } label: {
                     VStack(alignment:.leading,spacing:4) {
-                        Text("[\(item.id)]  \(item.title)  ・  \(item.date.formatted())  ・  \(item.hit.label)").foregroundStyle(pine).font(.callout)
+                        Text((AppLanguage.english ? "[\(item.id)]  \(item.title)  ·  \(item.date.formatted())  ·  \(item.hit.label)" : "[\(item.id)]  \(item.title)  ・  \(item.date.formatted())  ・  \(item.hit.label)")).foregroundStyle(pine).font(.callout)
                         Text(item.excerpt).lineSpacing(3)
                     }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
@@ -291,7 +291,7 @@ struct LibraryView: View {
             response = result
         } catch {
             if Task.isCancelled { return }
-            problem = "回答できませんでした。" + AIProblem.describe(error).message + (sources.isEmpty ? "" : " 発言の抜粋を確認してください。")
+            problem = ui("回答できませんでした。") + AIProblem.describe(error).message + (sources.isEmpty ? "" : ui(" 発言の抜粋を確認してください。"))
         }
         requesting = false
     }

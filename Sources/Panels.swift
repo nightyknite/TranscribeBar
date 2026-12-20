@@ -111,7 +111,7 @@ struct Meters: View {
                 Capsule().fill(level > Double(n)/Double(bars) ? Color.mint : Color.secondary.opacity(0.24))
                     .frame(width:4,height:12)
             }
-        }.help(key).accessibilityLabel(key + " 音量 " + String(Int(level*100)))
+        }.help(ui(key)).accessibilityLabel(ui(key) + ui(" 音量 ") + String(Int(level*100)))
     }
 }
 
@@ -128,13 +128,13 @@ struct Mini: View {
                     Button { s.overlay() } label: {
                         Image(systemName:s.panel == nil ? "captions.bubble" : "captions.bubble.fill")
                             .foregroundStyle(s.panel == nil ? Color.white : .mint)
-                    }.help(s.panel == nil ? "字幕を表示" : "字幕を閉じる")
-                        .accessibilityLabel(s.panel == nil ? "字幕を表示" : "字幕を閉じる")
+                    }.help(s.panel == nil ? ui("字幕を表示") : ui("字幕を閉じる"))
+                        .accessibilityLabel(s.panel == nil ? ui("字幕を表示") : ui("字幕を閉じる"))
                     Button { Task { await s.togglePause() } } label: {
                         Image(systemName:s.paused ? "play.fill" : "pause.fill")
-                    }.help(s.paused ? "再開" : "一時停止").accessibilityLabel(s.paused ? "再開" : "一時停止")
+                    }.help(s.paused ? ui("再開") : ui("一時停止")).accessibilityLabel(s.paused ? ui("再開") : ui("一時停止"))
                     Button { Task { await s.stop() } } label: {
-                        Label("終了",systemImage:"stop.fill").fixedSize().padding(.horizontal,9).frame(height:28)
+                        Label(ui("終了"),systemImage:"stop.fill").fixedSize().padding(.horizontal,9).frame(height:28)
                             .background(Color(red:0.78,green:0.18,blue:0.2),in:Capsule())
                     }.buttonStyle(.plain)
                     expand
@@ -142,9 +142,9 @@ struct Mini: View {
             } else if s.busy {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(s.phase)
+                    Text(ui(s.phase))
                     Spacer()
-                    if s.preparing { Button("取り消す") { s.cancelStartup() } }
+                    if s.preparing { Button(ui("取り消す")) { s.cancelStartup() } }
                     expand
                 }
             } else {
@@ -153,30 +153,30 @@ struct Mini: View {
                     Text("TranscribeBar").font(.headline)
                     Spacer()
                     Button { s.openFromPanel(.settings) } label: { Image(systemName:"gearshape") }
-                        .help("設定").accessibilityLabel("設定").buttonStyle(.plain)
+                        .help(ui("設定")).accessibilityLabel(ui("設定")).buttonStyle(.plain)
                 }
                 HStack(spacing:3) {
-                    input("マイク","mic.fill",0)
-                    input("PC音声","speaker.wave.2.fill",2)
-                    input("両方","waveform",1)
+                    input(ui("マイク"),"mic.fill",0)
+                    input(ui("PC音声"),"speaker.wave.2.fill",2)
+                    input(ui("両方"),"waveform",1)
                 }.padding(3).background(.white.opacity(0.08),in:RoundedRectangle(cornerRadius:11))
                 HStack {
-                    Picker("発話言語",selection:$s.language) {
+                    Picker(ui("発話言語"),selection:$s.language) {
                         ForEach(languages.keys.sorted(),id:\.self) { Text(languages[$0]!).tag($0) }
                     }.labelsHidden().fixedSize()
-                    Toggle("字幕",isOn:$s.showCaptions).toggleStyle(.switch).controlSize(.small).tint(.mint)
+                    Toggle(ui("字幕"),isOn:$s.showCaptions).toggleStyle(.switch).controlSize(.small).tint(.mint)
                     Spacer()
-                    Button("詳細設定") { s.openFromPanel(.configure) }.buttonStyle(.plain).foregroundStyle(.mint)
+                    Button(ui("詳細設定")) { s.openFromPanel(.configure) }.buttonStyle(.plain).foregroundStyle(.mint)
                 }
                 Button { Task { await s.toggleRecording() } } label: {
-                    Label("文字起こしを開始",systemImage:"record.circle").font(.headline)
+                    Label(ui("文字起こしを開始"),systemImage:"record.circle").font(.headline)
                         .frame(maxWidth:.infinity,minHeight:30)
                 }.buttonStyle(Solid(color:Color(red:0.03,green:0.5,blue:0.41)))
-                    .help("参加者の同意を得て開始してください。PC音声には通知も含まれます。")
+                    .help(ui("参加者の同意を得て開始してください。PC音声には通知も含まれます。"))
                 HStack {
-                    Button("履歴を開く",systemImage:"clock") { s.restoreMain() }
+                    Button(ui("履歴を開く"),systemImage:"clock") { s.restoreMain() }
                     Spacer()
-                    Button("音声ファイルを読み込む",systemImage:"waveform.badge.plus") { s.openFromPanel(.load) }
+                    Button(ui("音声ファイルを読み込む"),systemImage:"waveform.badge.plus") { s.openFromPanel(.load) }
                 }.buttonStyle(.plain).font(.callout)
             }
         }.padding(.horizontal,18).frame(maxWidth:.infinity,maxHeight:.infinity)
@@ -199,6 +199,6 @@ struct Mini: View {
 
     private var expand: some View {
         Button { s.restoreMain() } label: { Image(systemName:"arrow.up.left.and.arrow.down.right") }
-            .help("メイン画面に戻る").accessibilityLabel("メイン画面に戻る")
+            .help(ui("メイン画面に戻る")).accessibilityLabel(ui("メイン画面に戻る"))
     }
 }

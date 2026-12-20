@@ -59,10 +59,10 @@ struct LibraryFilter: Equatable, Sendable {
             var hits = [Hit]()
             if page == .search && !keys.isEmpty {
                 if matches(m.summary) {
-                    hits.append(Hit(meeting:m.id,label:"AI要約",text:m.summary))
+                    hits.append(Hit(meeting:m.id,label:ui("AI要約"),text:m.summary))
                 }
                 for (index,message) in m.chat.enumerated() where matches(message) {
-                    hits.append(Hit(meeting:m.id,label:"AIチャット",text:message,chatIndex:index))
+                    hits.append(Hit(meeting:m.id,label:ui("AIチャット"),text:message,chatIndex:index))
                 }
             }
             if page != .search || !keys.isEmpty {
@@ -73,7 +73,7 @@ struct LibraryFilter: Equatable, Sendable {
                     let original = line.displaySource + " " + line.text
                     let translated = !matches(original)
                     if translated && (page != .search || line.translation.isEmpty || !matches(original + " " + line.translation)) { continue }
-                    hits.append(Hit(meeting:m.id,line:line,label:line.label + (translated ? " ・ 訳文" : ""),
+                    hits.append(Hit(meeting:m.id,line:line,label:line.label + (translated ? ui(" ・ 訳文") : ""),
                                     text:translated ? line.translation : line.text))
                 }
             }
@@ -92,11 +92,18 @@ enum LibraryAnswer {
         let hit:LibraryFilter.Hit
         let excerpt:String
     }
-    // Overlapping pairs match Japanese keywords even without word boundaries.
+    // Keep English words searchable in mixed-language speech, including
+    // transcripts with curly apostrophes and Japanese punctuation.
+    private static let stopWords: Set<String> = [
+        "a","the","are","is","was","were","what","when","who","where","why","how",
+        "to","of","in","for","we","did","do","on","an","and"
+    ]
     private static func tokens(_ text:String) -> Set<String> {
         let folded = LibraryFilter.fold(text)
-        let chars = Array(folded.filter { $0.isLetter || $0.isNumber })
-        var words = Set(zip(chars,chars.dropFirst()).map { String([$0,$1]) })
+        let latin = folded.split { !$0.isASCII || !$0.isLetter }
+        var words = Set(latin.map(String.init)).subtracting(stopWords)
+        let chars = folded.filter { $0.isLetter && !$0.isASCII }
+        for (a,b) in zip(chars,chars.dropFirst()) { words.insert(String([a,b])) }
         for number in folded.split(whereSeparator:{ !$0.isNumber }) {
             words.insert("#" + number)
         }
@@ -190,14 +197,14 @@ enum LibraryAnswer {
     }
 
     static func answer(_ question:String, sources:[Source], ollama:Ollama? = nil) async throws -> String {
-        guard !sources.isEmpty else { throw Issue("対象の発言がありません。") }
+        guard !sources.isEmpty else { throw Issue(ui("対象の発言がありません。")) }
         let groups = Dictionary(grouping:sources,by:{ $0.hit.meeting })
         let text = groups.values.sorted { $0[0].date < $1[0].date }.map { group in
             let meeting = group[0]
             let turns = group.sorted { ($0.hit.line?.seconds ?? 0) < ($1.hit.line?.seconds ?? 0) }
             let transcript = turns.map { "[\($0.id)] \($0.hit.label.prefix(45))\n\($0.excerpt)" }.joined(separator:"\n")
-            return "会議 \(meeting.date.formatted()) \(meeting.title.prefix(35))\n\(transcript)"
+            return (AppLanguage.english ? "Meeting \(meeting.date.formatted()) \(meeting.title.prefix(35))\n\(transcript)" : "会議 \(meeting.date.formatted()) \(meeting.title.prefix(35))\n\(transcript)")
         }.joined(separator:"\n\n")
-        return try await MeetingAI(ollama:ollama).answer(.meeting,"発言抜粋\n" + text + "\n質問\n" + question)
+        return try await MeetingAI(ollama:ollama).answer(.meeting,ui("発言抜粋\n") + text + ui("\n質問\n") + question)
     }
 }

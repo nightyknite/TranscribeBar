@@ -1,12 +1,14 @@
 # <img src="docs/icon.png" width="56" alt=""> TranscribeBar
 
+日本語 · [English](README.en.md)
+
 TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、あとから必要な発言を探せるアプリです。商談後に「資料を送る期限はいつだった？」と質問すると、回答から時刻付きの発言に戻って確認できます。Apple Silicon と macOS 26 以降が必要です。
 
 ![TranscribeBar のミニ操作パネル](docs/mini.png)
 
 マイク、PC 音声、または両方を記録できます。収録中は半透明の字幕を表示し、終了後は Markdown、TXT、JSON、SRT に書き出せます。
 
-**v1.4.1** では「要約」から「この会議に質問する」を開けます。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
+**v1.5.0** では画面、AIへの指示、書き出しが日本語と英語に対応しました。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
 
 [プライバシー](PRIVACY.md) · [利用規約案](TERMS.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [セキュリティ報告](SECURITY.md)
 
@@ -35,7 +37,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 ```sh
 bash build.sh
-open build/1.4.1/TranscribeBar.app
+open build/1.5.0/TranscribeBar.app
 ```
 
 **初回起動前に旧版（TranscribeBar 0.4 以前、JotBaton）の収録とアプリを終了してください。** v0.5 以降は初回起動時に旧版の履歴を SQLite に移行します。その後は旧版での変更が反映されません。
@@ -48,12 +50,20 @@ open build/1.4.1/TranscribeBar.app
 
 音声を収録せずに試すには「履歴を開く」でサンプル会議を選ぶか、「音声ファイルを読み込む」で手元の録音を指定します。
 
+## 表示言語と発話言語
+
+通常はMacの優先言語に従います。「システム設定」→「一般」→「言語と地域」→「アプリケーション」でTranscribeBarの言語を選び直し、アプリを再起動すると、このアプリだけ日本語または英語に切り替えられます。発話言語は収録前に別途選べます。
+
+AIチャットと文章生成型の要約は表示言語で回答するようAIに指示します。「会議議事録」の引用は原文のままです。既存の履歴や手入力の文章は自動翻訳しません。JSONのフィールド名は共通で、音源ラベルは表示言語に従います。
+
 ## 音声認識を選ぶ
 
 ミニ操作パネルや「新しい会議」「音声ファイルを読み込む」の「詳細設定」、またはメニューバーの「音声と字幕」で選びます。マイク、PC音声、両方に対応します。次回起動時はApple標準に戻ります。
 
 - **Apple標準** は認識途中も字幕を更新します。表示の速さを優先するときに向いています。
 - **Whisper Small** はアプリ同梱の多言語モデル（量子化 Q5_1、約190 MB）を使い、このMac上で処理します。「発話」で音声の言語を指定してください。収録中は約2秒以上の音声をため、無音の区切りか最長8秒で処理し、認識が終わってから字幕を表示します。録音ファイルは最長24秒ずつ処理します。上限の直前に短い無音があれば、そこで音声を区切ります。無音がない発話では、区切りをまたぐ語句が抜ける場合があります。
+
+Whisperでは認識の前に、短いクリック音、弱い低周波音、一定値の信号などを除外します。音量や音の変化が小さい発言も除外される場合があります。音量メーターを確認し、声が途切れる場合はマイクの位置や入力音量を調整してください。Apple標準にはこの処理を適用しません。
 
 Whisperは音声の文字起こしに使います。要約やチャットにはApple IntelligenceまたはOllamaを使います。選んだ音声認識方式にかかわらず音声を外部サービスに送信しません。
 
@@ -176,7 +186,7 @@ AI処理の前に `127.0.0.1:11434` の状態を確認し、クラウドが無�
 
 選択したAIを利用できる場合は「AI要約」で会議議事録・商談・採用面接・YouTube・セミナーから形式を選べます。会議議事録では「要点」「決定事項」「次の行動・未解決事項」に分けます。空の項目は省略します。
 
-「会議議事録」では、AIが選んだ発言と、決定や次の作業を表す発言を、時刻付きで原文から抜粋します。時刻を押すと該当箇所に移動します。「決定事項」は明示的な決定・合意表現に限定します。担当や期限を推測で書き足さず、メモ・引き継ぎも対象から外します。要点は最大3件、決定事項と次の行動・未解決事項は各6件までの抜粋です。後で取り消された決定が残ることがあります。ほかの4形式は従来どおり文章を生成します。以前の会議に適用するには、要約の更新ボタンを押してください。
+「会議議事録」では、AIが選んだ発言と、決定や次の作業を表す発言を、時刻付きで原文から抜粋します。時刻を押すと該当箇所に移動します。「決定事項」は明示的な決定・合意表現に限定します。担当や期限を推測で書き足さず、メモ・引き継ぎも対象から外します。要点は最大3件、決定事項と次の行動・未解決事項は各6件までの抜粋です。AIが議題を選ばなかった場合は、先頭の発言を代わりに掲載しません。暫定案や条件付きの合意を決定事項に含めにくくしています。後で取り消された決定が残ることがあります。ほかの4形式は従来どおり文章を生成します。以前の会議に適用するには、要約の更新ボタンを押してください。
 
 収録中は6件ごとと終了時に更新します。長い記録は分割して前の要約に追加します。形式の変更時は最初から要約し直し、成功したら会議ごとに形式と結果を保存します。要約には漏れや分類の誤りがあり得るため、担当・期限・決定事項は原文と照合してください。
 
@@ -184,7 +194,7 @@ AI処理の前に `127.0.0.1:11434` の状態を確認し、クラウドが無�
 
 ### AIチャットと要約が止まったとき
 
-「要約」→「この会議に質問する」の初期設定は「会議全体から検索」です。質問の語句や数字と確定済みの発言を照合し、前後の発言も含めて最大6件、各160文字までをモデルに渡します。メモ、引き継ぎ、翻訳、過去の要約、チャット履歴はこの検索に含みません。回答の下の「参照した発言」を開き、番号と時刻を選ぶと元の発言に移動します。履歴には参照先を保存するため、本文を編集するとリンク先にも反映されます。
+「要約」→「この会議に質問する」の初期設定は「会議全体から検索」です。質問の語句や数字と確定済みの発言を照合し、前後の発言も含めて最大6件、各160文字までをモデルに渡します。メモ、引き継ぎ、翻訳、過去の要約、チャット履歴はこの検索に含みません。「決定しましょう」などの提案表現を含む抜粋だけを引用した場合や、候補に提案表現があり回答に有効な参照番号がない場合は、提案を含む原文を代わりに表示します。複数の根拠に提案と他の発言が混じるときは注意書きを添えます。判定には漏れや誤りがあります。回答の下の「参照した発言」を開き、番号と時刻を選ぶと元の発言に移動します。履歴には参照先を保存するため、本文を編集するとリンク先にも反映されます。
 
 「要約と直近の発言」は要約の先頭400文字と記録の末尾1400文字までを使います。「要約のみ」は既存の要約があるときに選べます。「質問のみ」は会議内容を参照しないため、一般的な質問に使えます。質問は300文字までです。回答に誤りが含まれることがあるので、日時や担当者などは元の発言で確認してください。
 
@@ -255,8 +265,17 @@ Apple Intelligence が生成を停止した場合は、チャット欄の「質�
 
 ## 確認
 
+### v1.4.2 の認識テスト
+
+同じMacで同じ日本語合成音声6例を使い、句読点・空白を除いた正解197文字と認識結果の編集距離を合計しました。変更前後ともApple標準は3、Whisper Smallは12でした。特に速い発話や専門用語には誤りが残ります。実際の会議での精度を示す値ではありません。
+
+Whisperに各2秒のクリック音、60 Hzの弱い連続音、直流オフセットを個別に与えた場合、文字を出力したケースは3件から0件になりました。合成音声1例の振幅を2.5%に下げた場合も、曜日を2つとも認識できました。テストは以下の `Tools/test-whisper.sh` で再実行できます。
+
 ```sh
 mkdir -p build
+swiftc -DTESTING Sources/*.swift Tests/LanguageCheck.swift -o build/languagecheck
+build/languagecheck
+TRANSCRIBEBAR_TEST_LANGUAGE=en build/languagecheck --english
 # Kyokoの合成音声で2方式とWhisperの分割方法を比較。2入力の模擬テストと一時履歴の保存も確認
 bash Tools/test-whisper.sh
 # 一時フォルダ内で旧履歴の移行、テスト子プロセスの強制終了、再試行、8時間20分相当の模擬発言1万件の保存とSRT出力を検証
@@ -266,7 +285,7 @@ swiftc -DTESTING Sources/*.swift Tests/Recording.swift -o build/recording
 build/recording --timeout
 # 任意。テスト中の一時的なキー登録とプロセス内の模擬イベントで確認します
 build/recording --shortcuts
-swiftc Sources/{Capture,Speakers}.swift Sources/Notes.swift Tests/Check.swift -o build/check
+swiftc Sources/Localization.swift Sources/{Capture,Speakers}.swift Sources/Notes.swift Tests/Check.swift -o build/check
 build/check
 swiftc -parse-as-library Tests/Audio.swift -o build/prepare
 build/prepare
@@ -278,17 +297,17 @@ swiftc -DTESTING Sources/*.swift Tests/OllamaCheck.swift -o build/ollamacheck
 build/ollamacheck  # モックで接続先、クラウド拒否、検索範囲、参照先の保存を確認
 # 任意。ローカル専用モードで qwen3:4b を用意した場合
 build/ollamacheck --model
-swiftc Sources/Notes.swift Tests/AI.swift -o build/ai
+swiftc Sources/Localization.swift Sources/Notes.swift Tests/AI.swift -o build/ai
 build/ai
 say -v Kyoko -o build/remote.aiff '金曜日の午後に資料を提出します。次の打ち合わせはいつですか。'
-swiftc Sources/{Capture,Speakers}.swift Tests/Dual.swift -o build/dual
+swiftc Sources/Localization.swift Sources/{Capture,Speakers}.swift Tests/Dual.swift -o build/dual
 build/dual build/sample.aiff build/remote.aiff
 # 日英翻訳モデルを導入した環境で実行
 swiftc -DTESTING Sources/*.swift Tests/Flow.swift -o build/flow
 build/flow build/sample.aiff
-swiftc Sources/{Capture,Speakers,Notes,Export,Briefing}.swift Tests/Exports.swift -o build/exports
+swiftc Sources/Localization.swift Sources/{Capture,Speakers,Notes,Export,Briefing}.swift Tests/Exports.swift -o build/exports
 build/exports
-swiftc Sources/{Capture,Speakers,Notes,Export,Briefing,LocalSummary,Ollama,OllamaRuntime}.swift Tests/BriefingCheck.swift -o build/briefing
+swiftc Sources/Localization.swift Sources/{Capture,Speakers,Notes,Export,Briefing,LocalSummary,Ollama,OllamaRuntime}.swift Tests/BriefingCheck.swift -o build/briefing
 build/briefing
 mkdir -p build/test
 swiftc -DTESTING Sources/*.swift Tests/SetupCheck.swift -o build/test/setupcheck

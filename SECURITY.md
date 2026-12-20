@@ -7,3 +7,9 @@
 3. 非公開の報告にはバージョン、macOS、使用した認識方式とAI、影響範囲、架空のデータでの再現手順を記載してください。
 
 音声、実際の会議内容、履歴データベース、認証情報、個人情報を含むログや画面写真は添付しないでください。情報流出が疑われる場合は収録と共有を停止し、組織の管理者に相談してください。
+
+## English
+
+Stop reproducing suspected security issues with real data. Use **Report a vulnerability** on the [Security page](https://github.com/nightyknite/TranscribeBar/security) if available. Otherwise open an issue only to request a private contact. Keep details and reproduction steps out of public discussions.
+
+Privately share the app version, macOS version, recognition and AI settings, impact and steps using fictional data. Never attach real recordings, meeting content, databases, credentials or sensitive logs and screenshots. If you suspect exposure, stop recording and sharing and contact your organization’s administrator.
