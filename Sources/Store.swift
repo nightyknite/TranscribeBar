@@ -77,6 +77,9 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
     private var glossary = Glossary()
     private var voices: VoiceGroups?
     private var aliases = [String:String]()
+    enum PanelAction { case settings, load, configure }
+    var panelAction: PanelAction?
+    var openedLauncher = false
     var mini: NSPanel?
     weak var mainWindow: NSWindow?
     var showCaptions = false
@@ -317,7 +320,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
         guard !busy, meetings.contains(where:{ $0.id == id }) else { return }
         select(id)
         chatFocus = hit?.chatIndex
-        tab = chatFocus == nil ? 0 : 1
+        tab = chatFocus != nil ? 1 : (hit != nil && hit?.line == nil ? 2 : 0)
         focus = hit?.line?.id
         libraryJump += 1
     }
@@ -528,6 +531,7 @@ let languages = ["ja-JP":"日本語","en-US":"英語","ko-KR":"韓国語","zh-CN
             scheduleTitle(selected)
         }
         if panel != nil { overlay() }
+        tab = 0
         restoreMain()
     }
     private func scheduleTitle(_ id: UUID) {

@@ -247,7 +247,7 @@ struct LibraryView: View {
                     Button("質問する") { requesting = true }.buttonStyle(Solid()).disabled(!canAsk).opacity(canAsk ? 1 : 0.45)
                 }
             }.controlSize(.large)
-            Text(!store.aiAvailable ? "サイドバーの「AI設定」で利用するAIを選んでください。" :
+            Text(!store.aiAvailable ? "「設定」→「AIと自動タイトル」で利用するAIを選んでください。" :
                     question.count > 300 ? "質問は300文字以内にしてください。" :
                     "対象から最大8件の発言を抜粋してMac上で回答します。発言と照合してください。質問と回答は保存しません。")
                 .foregroundStyle(sub).font(.callout)

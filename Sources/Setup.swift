@@ -107,7 +107,7 @@ struct SetupGuide:View {
             }.padding(16).background(mist,in:RoundedRectangle(cornerRadius:14))
             VStack(alignment:.leading,spacing:8) {
                 Label("収録前に参加者の同意を得てください。",systemImage:"person.2").bold()
-                Text("「新しい会議」で音量を確認してから収録を開始します。初回は認識モデルを取得することがあります。音声は保存せず、文字起こしはこのMacに保存します。")
+                Text("ミニパネルの「文字起こしを開始」で収録できます。終了は「終了」またはメニューバーから操作できます。初回は認識モデルを取得することがあります。音声は保存せず、文字起こしはこのMacに保存します。")
                 Text("録音ファイルの読み込みやサンプルの確認には、どちらの許可も不要です。")
             }.foregroundStyle(sub).font(.callout).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
             if !message.isEmpty {
