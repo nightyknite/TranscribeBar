@@ -65,6 +65,12 @@ struct Line: Identifiable, Codable {
     var recognizedText: String?
     var voiceID: String?
     var speaker: String?
+    var individualSpeaker: Bool?
+    // Older meetings did not distinguish individual names from group edits.
+    var protectedSpeaker: Bool { individualSpeaker ?? (speaker != nil) }
+    func sameVoice(as other:Line) -> Bool {
+        voiceID != nil && voiceID == other.voiceID && source == other.source
+    }
     var speakerName: String? {
         if let speaker { return speaker }
         guard let voiceID else { return nil }

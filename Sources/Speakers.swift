@@ -47,12 +47,13 @@ struct SpeakerClusters {
     private struct Group {
         var source: String
         var center: [Float]
+        var pitch: Float?
         var count = 1
     }
 
     private var groups = [Group]()
 
-    mutating func label(_ embedding: [Float], source: String, canEnroll: Bool) -> String? {
+    mutating func label(_ embedding: [Float], source: String, canEnroll: Bool, pitch: Float? = nil) -> String? {
         let voice = Self.normalized(embedding)
         guard !voice.isEmpty else { return nil }
         var best: Int?
@@ -60,6 +61,9 @@ struct SpeakerClusters {
         var second: Float = -1
         for (index, group) in groups.enumerated() where group.source == source && group.center.count == voice.count {
             let score = zip(group.center,voice).reduce(Float.zero) { $0 + $1.0 * $1.1 }
+            // Pitch can veto a weak match, never identify someone on its own.
+            if let pitch, let reference = group.pitch, score < 0.75,
+               max(pitch,reference) > 1.75 * min(pitch,reference) { continue }
             if score > first {
                 second = first
                 first = score
@@ -72,7 +76,7 @@ struct SpeakerClusters {
         if first < 0.36 {
             guard canEnroll, groups.count < 12 else { return nil }
             index = groups.count
-            groups.append(Group(source:source,center:voice))
+            groups.append(Group(source:source,center:voice,pitch:pitch))
         } else {
             let minimum: Float = canEnroll ? 0.48 : 0.60
             guard let best, first >= minimum, first - second >= 0.08 else { return nil }
@@ -80,6 +84,12 @@ struct SpeakerClusters {
             if canEnroll && first >= 0.58 && first - second >= 0.12 {
                 let weight = Float(min(12,groups[index].count))
                 groups[index].center = Self.normalized(zip(groups[index].center,voice).map { $0 * weight + $1 })
+                if let pitch {
+                    let previous = groups[index].pitch ?? pitch
+                    if max(previous,pitch) <= 1.75 * min(previous,pitch) {
+                        groups[index].pitch = (previous * weight + pitch) / (weight+1)
+                    }
+                }
                 groups[index].count += 1
             }
         }
@@ -98,13 +108,58 @@ struct SpeakerClusters {
 struct SpeakerSample {
     let waveform: ArraySlice<Float>
     let canEnroll: Bool
+    let quiet: Bool
+
+    // Median fundamental frequency from voiced 50 ms windows. Downsample
+    // to 4 kHz for autocorrelation and reject short or unstable estimates.
+    var pitch: Float? {
+        guard canEnroll else { return nil }
+        var estimates = [Int]()
+        var frame = [Float](repeating:0,count:200)
+        let start = waveform.startIndex
+        for offset in stride(from:start,through:waveform.endIndex-800,by:640) {
+            var sum: Float = 0
+            for i in frame.indices {
+                let j = offset+i*4
+                let value = waveform[j]+waveform[j+1]+waveform[j+2]+waveform[j+3]
+                frame[i] = value
+                sum += value
+            }
+            var energy: Float = 0
+            for i in frame.indices {
+                frame[i] -= sum/200
+                energy += frame[i]*frame[i]
+            }
+            guard energy > 0.0128 else { continue }
+            var best = energy * 0.45
+            var period = 0
+            for lag in 12...57 {
+                var correlation: Float = 0
+                for i in lag..<200 { correlation += frame[i]*frame[i-lag] }
+                if correlation > best { period = lag; best = correlation }
+            }
+            if period != 0 { estimates.append(period) }
+        }
+        guard estimates.count >= 12 else { return nil }
+        estimates.sort()
+        let n = estimates.count
+        guard estimates[3*n/4]*2 <= estimates[n/4]*3 else { return nil }
+        return 4000 / Float(estimates[n/2])
+    }
 
     init?(_ samples: [Float], length: Int) {
-        let available = samples.prefix(length)
+        let input = samples.prefix(length)
+        let peak = input.reduce(Float.zero) { max($0,abs($1)) }
+        guard peak.isFinite, peak >= 0.001 else { return nil }
+        quiet = peak < 0.02
+        let gain = min(100,0.2/peak)
+        let available = gain > 1 ? input.map { $0*gain }[...] : input
         let frameSize = 320
         var first: Int?
         var last = 0
         var active = 0
+        var lowest = Float.infinity
+        var highest: Float = 0
         for start in stride(from:0,to:available.count,by:frameSize) {
             let end = min(start+frameSize,available.count)
             var low: Float = 1
@@ -113,12 +168,16 @@ struct SpeakerSample {
                 low = min(low,sample)
                 high = max(high,sample)
             }
+            if end-start == frameSize {
+                lowest = min(lowest,high-low)
+                highest = max(highest,high-low)
+            }
             guard high-low >= 0.008 else { continue }
             if first == nil { first = start }
             last = end
             active += end-start
         }
-        guard let first, active >= 9600 else { return nil }
+        guard let first, active >= 9600, peak >= 0.02 || highest > 2*lowest else { return nil }
         waveform = available[max(0,first-640)..<min(available.count,last+640)]
         canEnroll = last-first >= 24000 && active >= 17600
     }
@@ -142,6 +201,9 @@ actor VoiceGroups {
     func label(_ samples:[Float], source:String) throws -> String? {
         let n = 160320
         guard let sample = SpeakerSample(samples,length:n) else { return nil }
+        let pitch = sample.pitch
+        // Do not turn amplified background noise into a new speaker.
+        guard !sample.quiet || pitch != nil else { return nil }
         let audio = try MLMultiArray(shape:[1,NSNumber(value:n)], dataType:.float32)
         let dest = audio.dataPointer.assumingMemoryBound(to:Float.self)
         // Repeat the trimmed excerpt to fill the input expected by the model.
@@ -155,7 +217,7 @@ actor VoiceGroups {
         guard let output = try model.prediction(from:input).featureValue(for:"embedding")?.multiArrayValue else {
             throw Issue(ui("話者モデルの出力を取得できません。"))
         }
-        return clusters.label((0..<output.count).map { output[$0].floatValue }, source:source, canEnroll:sample.canEnroll)
+        return clusters.label((0..<output.count).map { output[$0].floatValue }, source:source, canEnroll:sample.canEnroll, pitch:pitch)
     }
 }
 

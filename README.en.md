@@ -32,6 +32,12 @@ For Japanese recordings and imports, turn on **Use English spellings in Japanese
 
 For Japanese speech in either **Whisper** model, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
 
+## Speaker labels
+
+Enable speaker detection in **Dictionary and speakers** after downloading the optional model. TranscribeBar adjusts quiet speech and uses stable pitch estimates to help distinguish similar voices. Short or ambiguous turns may remain unlabeled.
+
+Choose **Edit speaker** on an utterance to name it or update the same estimated speaker on the same input. Check the number of affected utterances before saving. Other manually assigned names and names from older versions are preserved unless you choose to overwrite them.
+
 ## Review and export
 
 Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
@@ -60,7 +66,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.8.0/TranscribeBar.app
+open build/1.9.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

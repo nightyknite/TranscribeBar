@@ -76,7 +76,11 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     var modelLocation = SpeakerModel.location
     private var glossary = Glossary()
     private var voices: VoiceGroups?
-    private var aliases = [String:String]()
+    private struct VoiceKey: Hashable {
+        let source: String
+        let voice: String
+    }
+    private var aliases = [VoiceKey:String]()
     enum PanelAction { case settings, load, configure }
     var panelAction: PanelAction?
     var openedLauncher = false
@@ -294,17 +298,26 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             if selected == meetings[i].id { summarize(refresh:true) }
         }
     }
-    func setSpeaker(_ line:Line, name:String, group:Bool) {
+    func setSpeaker(_ line:Line, name:String, group:Bool, includeIndividual:Bool = false) {
         let trimmed = name.trimmingCharacters(in:.whitespacesAndNewlines)
         let label = trimmed.isEmpty ? nil : String(trimmed.prefix(40))
         let i = index
         if group, let voice = line.voiceID {
-            if busy { aliases[voice] = label }
-            for j in meetings[i].lines.indices where meetings[i].lines[j].voiceID == voice {
+            guard current.lines.contains(where: { $0.id == line.id }) else { return }
+            if busy { aliases[VoiceKey(source:line.source,voice:voice)] = label }
+            for j in meetings[i].lines.indices where meetings[i].lines[j].sameVoice(as:line) {
+                let candidate = meetings[i].lines[j]
+                if !includeIndividual && candidate.id != line.id && candidate.protectedSpeaker { continue }
+                meetings[i].lines[j].individualSpeaker = label == nil ? nil : false
                 meetings[i].lines[j].speaker = label
                 enqueue(.edit(selected,meetings[i].lines[j]))
             }
-        } else { changeLine(line.id) { $0.speaker = label } }
+        } else {
+            changeLine(line.id) {
+                $0.speaker = label
+                $0.individualSpeaker = label != nil && $0.voiceID != nil ? true : nil
+            }
+        }
         if !current.summary.isEmpty || summarizing {
             meetings[i].summary = ""
             meetings[i].summaryQuotes = nil
@@ -439,7 +452,8 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
                 let lines = Kind.sentences(raw).map { original in
                     let corrected = self.glossary.apply(original)
                     return Line(source:name,seconds:time,end:end.isFinite ? end : nil,text:corrected,kind:Kind.detect(corrected),
-                                recognizedText:corrected == original ? nil : original,voiceID:voice,speaker:voice.flatMap { self.aliases[$0] })
+                                recognizedText:corrected == original ? nil : original,voiceID:voice,speaker:voice.flatMap { self.aliases[VoiceKey(source:name,voice:$0)] },
+                                individualSpeaker:voice == nil ? nil : false)
                 }
                 let position = self.current.lines.lastIndex { $0.seconds <= time }.map { $0 + 1 } ?? 0
                 self.insertLines(lines, at:position)

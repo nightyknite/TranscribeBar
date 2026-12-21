@@ -221,6 +221,7 @@ struct SpeakerEditor: View {
     @Environment(\.dismiss) var dismiss
     @State private var name = ""
     @State private var group = false
+    @State private var includeIndividual = false
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             Text(ui("話者を編集")).font(.title2.bold())
@@ -228,14 +229,23 @@ struct SpeakerEditor: View {
             Text(line.text).lineLimit(3)
             TextField(ui("名前を入力（空欄で解除）"),text:$name).controlSize(.large)
             if let voice = line.voiceID {
-                Toggle(ui("この会議で「") + AppLanguage.voiceLabel(voice) + ui("」と推定した全発言に適用"),isOn:$group)
-                if group { Text(ui("個別に編集した名前も変更されます。")).font(.caption).foregroundStyle(.orange) }
+                Toggle(ui("この会議で「") + AppLanguage.voiceLabel(voice) + ui("」と推定した発言にまとめて適用"),isOn:$group)
+                if group {
+                    let matching = store.current.lines.filter { $0.sameVoice(as:line) }
+                    let protected = matching.filter { $0.id != line.id && $0.protectedSpeaker }.count
+                    let count = matching.count - (includeIndividual ? 0 : protected)
+                    if protected > 0 {
+                        Toggle(ui("個別に付けた名前も上書きする"),isOn:$includeIndividual)
+                    }
+                    Text(AppLanguage.english ? "Applies to \(count) utterances from \(AppLanguage.source(line.source))" : "\(line.source)の発言\(count)件に適用")
+                        .font(.caption).foregroundStyle(sub)
+                }
             }
             HStack {
                 Spacer()
                 Button(ui("キャンセル")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(ui("保存")) {
-                    store.setSpeaker(line,name:name,group:group)
+                    store.setSpeaker(line,name:name,group:group,includeIndividual:includeIndividual)
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(name.count > 40)
             }

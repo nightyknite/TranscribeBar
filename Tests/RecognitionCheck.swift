@@ -65,6 +65,14 @@ import Foundation
         precondition(clusters.label([1,0,0],source:"マイク",canEnroll:false) == "話者A")
         precondition(clusters.label([1,0,0],source:"PC音声",canEnroll:true) == "話者C")
         precondition(clusters.label([.nan,0,0],source:"マイク",canEnroll:true) == nil)
+        let legacy = Line(source:"マイク",seconds:0,text:"発言",voiceID:"話者A",speaker:"名前")
+        precondition(legacy.protectedSpeaker)
+        precondition(!legacy.sameVoice(as:Line(source:"PC音声",seconds:0,text:"発言",voiceID:"話者A")))
+        var pitched = SpeakerClusters()
+        precondition(pitched.label([1,0],source:"録音",canEnroll:true,pitch:100) == "話者A")
+        precondition(pitched.label([0.6,0.8],source:"録音",canEnroll:true,pitch:210) == "話者B")
+        precondition(pitched.label([1,0],source:"録音",canEnroll:true,pitch:210) == "話者A")
+        precondition(SpeakerSample(pulse.map { $0 * 0.2 },length:160320) == nil)
         print("Speech duration, ambiguous labels, short turns and source isolation OK")
         if CommandLine.arguments.count < 4 { return }
         let package = root.appending(path:SpeakerModel.name)
@@ -96,6 +104,7 @@ import Foundation
             }
         }
         let path = root.appending(path:"test.json")
+        options.save(rules,enabled:true,speakers:true,englishTerms:false)
         let s = Store(path:path)
         s.options = options
         s.modelLocation = package
@@ -119,6 +128,16 @@ import Foundation
             precondition(text.contains("サンプル担当") == (format != .ai))
             precondition(text.contains("火曜（決定）") && !text.contains("火曜日"))
         }
+        let other = lines.last(where: { $0.voiceID == first && $0.id != corrected.id })!
+        s.setSpeaker(other,name:"個別",group:false)
+        await s.flush()
+        let reopened = Store(path:path)
+        reopened.setSpeaker(corrected,name:"変更後",group:true)
+        precondition(reopened.current.lines.first(where: { $0.id == other.id })?.speaker == "個別")
+        precondition(reopened.current.lines.first(where: { $0.id == corrected.id })?.speaker == "変更後")
+        reopened.setSpeaker(corrected,name:"全員",group:true,includeIndividual:true)
+        await reopened.flush()
+        precondition(Store(path:path).current.lines.filter { $0.voiceID == first }.allSatisfy { $0.speaker == "全員" && !$0.protectedSpeaker })
         print("A-B-A speech, corrected transcript, speaker rename, persistence and exports OK")
     }
 }

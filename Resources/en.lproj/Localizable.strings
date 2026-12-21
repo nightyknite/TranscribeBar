@@ -425,9 +425,9 @@
 "モデルを取得（約26 MB）" = "Get model (~26 MB)";
 "話者を編集" = "Edit speaker";
 "名前を入力（空欄で解除）" = "Name (clear to remove)";
-"この会議で「" = "Apply to all entries labeled “";
-"」と推定した全発言に適用" = "” in this meeting";
-"個別に編集した名前も変更されます。" = "This also changes names edited individually.";
+"この会議で「" = "Apply to entries labeled “";
+"」と推定した発言にまとめて適用" = "” in this meeting";
+"個別に付けた名前も上書きする" = "Overwrite individually assigned names too";
 "対面の会話や自分の声を拾います。" = "In-person conversations or your own voice.";
 "会議アプリや動画の再生音を拾います。通知音も含まれます。" = "Sound from apps, calls and videos, including notifications.";
 "許可済み" = "Allowed";
