@@ -42,6 +42,10 @@ actor WhisperDecoder {
         guard samples.count >= 1600 else { return false }
         var activeFrames = 0
         var aboveFloor = false
+        // Constant tones and steady broadband noise can pass the click test.
+        // Only reject sustained, nearly flat energy. Keep short replies.
+        var low = Float.infinity
+        var high: Float = 0
         for start in stride(from:0,to:samples.count,by:320) {
             let end = min(start + 320, samples.count)
             var changes = 0
@@ -53,7 +57,13 @@ actor WhisperDecoder {
                 if changes >= 8 && aboveFloor { break }
             }
             if changes >= 8 { activeFrames += 1 }
-            if activeFrames >= 2 && aboveFloor { return true }
+            if end-start == 320 && samples.count >= 8000 {
+                var energy: Float = 0
+                for i in start..<end { energy += samples[i]*samples[i] }
+                low = min(low,energy)
+                high = max(high,energy)
+            }
+            if activeFrames >= 2 && aboveFloor && (samples.count < 8000 || high > 2*low) { return true }
         }
         return false
     }

@@ -35,6 +35,7 @@ class AudioFeed {
     let name: String
     let format: AVAudioFormat
     var converter: AVAudioConverter?
+    var echo: EchoFilter?
     var meter: (@MainActor (String,Double)->Void)?
     private var peak = 0.0
     private var frames = 0
@@ -84,6 +85,7 @@ class AudioFeed {
             return buffer
         }
         if let error { throw error }
+        if let time { echo?.observe(out,mic:name == "マイク",time:time) }
         measure(out)
         if out.frameLength > 0 { try consume(out,time:time) }
     }
@@ -227,16 +229,25 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt)
         }
         #endif
+        let echo = mode == 1 && receive != nil ? EchoFilter() : nil
+        let filtered: Receive? = receive.map { sink in
+            { @MainActor name, text, final, start, end, voice in
+                let skip = final && echo?.duplicate(mic:name == "マイク",text:text,start:start,end:end) == true
+                // An empty final clears the corresponding partial caption.
+                sink(name,skip ? "" : text,final,start,end,voice)
+            }
+        }
         for type in [SCStreamOutputType.microphone, .audio] {
             if (type == .microphone && mode == 2) || (type == .audio && mode == 0) { continue }
             try Task.checkCancellation()
             let name = type == .audio ? "PC音声" : "マイク"
             let feed: AudioFeed
-            if let receive {
+            if let receive = filtered {
                 #if WHISPER
                 if let decoder {
                     let output = WhisperOutput(decoder: decoder, name: name, voices: voices, receive: receive)
                     let pipe = try WhisperChannel(output, failed: failed)
+                    pipe.echo = echo
                     pipe.meter = meter
                     channels[type] = pipe
                     continue
@@ -255,6 +266,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
                 guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else { throw Issue(ui("音量を確認できません")) }
                 feed = AudioFeed(name, format)
             }
+            feed.echo = echo
             feed.meter = meter
             channels[type] = feed
         }

@@ -81,9 +81,15 @@ import AVFoundation
         click[15999] = 0.7
         click[16000] = -0.6
         let hum = (0..<32000).map { Float(0.004 * sin(Double($0) * 2 * Double.pi * 60 / 16000)) }
+        let tone = (0..<32000).map { Float(0.035 * sin(Double($0) * 2 * Double.pi * 440 / 16000)) }
+        var seed: UInt32 = 19
+        let noise: [Float] = (0..<32000).map { _ in
+            seed = seed &* 1664525 &+ 1013904223
+            return (Float(seed)/Float(UInt32.max)-0.5)*0.03
+        }
         let offset = [Float](repeating:0.004,count:32000)
         let quiet = try fixture(clips[0].0).map { $0 * 0.025 }
-        for (name, audio) in [("click",click),("hum",hum),("offset",offset),("quiet speech",quiet)] {
+        for (name, audio) in [("tone",tone),("noise",noise),("click",click),("hum",hum),("offset",offset),("quiet speech",quiet)] {
             let result = try await decoder.recognize(audio).map(\.text).joined()
             print("Acoustic check",name,"=>",result)
             if name == "quiet speech" {

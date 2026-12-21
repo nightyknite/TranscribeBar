@@ -12,3 +12,5 @@ say -v Kyoko -r 245 -o build/whisper/fast.aiff '四半期ごとの売上高と�
 say -v Kyoko -r 225 -o build/whisper/terms.aiff '見積書の有効期限と発注書の送付先は、経理担当の佐藤さんに確認中です。'
 say -v Kyoko -o build/whisper/mixed.aiff 'ノーションに議事録を残して、フィグマでデザインを確認します。'
 build/whisper/check
+swiftc -O -module-cache-path "$PWD/build/cache" Sources/EchoFilter.swift Tests/EchoCheck.swift -o build/whisper/echo-check
+build/whisper/echo-check build/whisper/sample.aiff
