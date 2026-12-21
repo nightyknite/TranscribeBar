@@ -1,6 +1,6 @@
 # TranscribeBar プライバシーポリシー
 
-対象は macOS 版 v1.11.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
+対象は macOS 版 v1.12.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
 
 ## 収録する前に
 
@@ -13,7 +13,7 @@
 | マイク、PC音声、読み込んだ音声 | 音量確認、文字起こし、任意の話者推定に使います。アプリは音声や画面映像をファイルに記録しません。読み込んだ元ファイルは残ります。 |
 | 話者推定 | 音声の特徴を処理中に比較します。推定した話者ラベルや手入力した名前は会議履歴に残ります。 |
 | 会議履歴 | 会議名、発言、編集前の原文、日時、翻訳、メモ、分類、要約、会議ごとの質問と回答などを検索・再表示・復元のため保存します。複数会議を横断する質問と回答は履歴に保存しません。 |
-| 設定 | 辞書、字幕、入力元の初期値、AIの設定などをMacのユーザー設定に保存します。 |
+| 設定 | 辞書、字幕、入力元の初期値、発話言語、音声認識モデルの選択、AIの設定などをMacのユーザー設定に保存します。 |
 
 履歴は `~/Library/Application Support/JotBaton/meetings.sqlite3` と関連ファイルに保存します。アプリ独自の暗号化や自動消去期限はありません。Macのアカウント、ディスク、バックアップのアクセスを管理してください。
 
@@ -32,7 +32,7 @@
 
 ## English
 
-**TranscribeBar privacy policy for macOS v1.11.0**
+**TranscribeBar privacy policy for macOS v1.12.0**
 
 TranscribeBar needs no account. The app has no feature that submits meeting content to its developer or trains models on that content.
 
@@ -42,7 +42,7 @@ Before recording, explain the purpose, storage location and intended audience to
 
 The app uses microphone input, system audio or imported audio for level checks, speech recognition and optional speaker estimation. It does not save audio or screen video files. Imported files remain where you put them. Voice features are compared in memory. Estimated labels and edited names can remain in your history.
 
-Meeting titles, timestamps, transcripts, original text before edits, translations, notes, categories, summaries and meeting-specific chats are saved for review, search and recovery. Cross-meeting questions and answers are not saved in history. Preferences include dictionary rules, captions, default input and AI settings.
+Meeting titles, timestamps, transcripts, original text before edits, translations, notes, categories, summaries and meeting-specific chats are saved for review, search and recovery. Cross-meeting questions and answers are not saved in history. Preferences include dictionary rules, captions, default input, spoken language, recognition model and AI settings.
 
 History is stored in `~/Library/Application Support/JotBaton/meetings.sqlite3` and related files. There is no additional app-level encryption or automatic expiry. Protect your account, disk and backups. To delete a meeting, select it in History and choose Delete meeting in the top-right menu. Exports, tasks copied to other meetings, backups and legacy `meetings.json` files must be managed separately. Deletion does not guarantee secure erasure. Removing the app leaves history and preferences behind.
 

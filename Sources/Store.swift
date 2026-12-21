@@ -12,7 +12,9 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     var busy: Bool { !phase.isEmpty }
     var started = Date()
     var mode = 0
-    var language = AppLanguage.english ? "en-US" : "ja-JP"
+    var language = AppLanguage.english ? "en-US" : "ja-JP" {
+        didSet { preferences.set(language,forKey:"spokenLanguage") }
+    }
     var target = ""
     var error = "" { didSet { errorAccess = nil } }
     private(set) var errorAccess:AudioAccess?
@@ -97,7 +99,9 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     private var segment = UUID()
     private var startup: Task<Void,Error>?
     var preparing: Bool { startup != nil }
-    var recognizer = SpeechEngine.apple
+    var recognizer = SpeechEngine.apple {
+        didSet { preferences.set(recognizer.rawValue,forKey:"speechEngine") }
+    }
     #if WHISPER
     let turbo = TurboDownload()
     var availableEngines: [SpeechEngine] {
@@ -194,6 +198,15 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     init(path: URL = URL.applicationSupportDirectory.appending(path: "JotBaton/meetings.json"), defaults: UserDefaults = .standard) {
         preferences = defaults
         automaticTitles = defaults.object(forKey:"automaticMeetingTitles") as? Bool ?? true
+        if let saved = defaults.string(forKey:"spokenLanguage"), languages[saved] != nil {
+            language = saved
+        }
+        #if WHISPER
+        if let saved = defaults.string(forKey:"speechEngine"),
+           let engine = SpeechEngine(rawValue:saved), availableEngines.contains(engine) {
+            recognizer = engine
+        }
+        #endif
         if let model = defaults.string(forKey:"localOllamaModel"), !model.isEmpty {
             ai = MeetingAI(ollama:Ollama(model))
         }

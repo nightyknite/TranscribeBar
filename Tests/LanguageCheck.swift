@@ -7,7 +7,9 @@ import Foundation
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:dir) }
         let path = dir.appending(path:"meetings.json")
-        let store = Store(path:path)
+        let suite = "Preferences." + UUID().uuidString
+        defer { UserDefaults.standard.removePersistentDomain(forName:suite) }
+        let store = Store(path:path,defaults:UserDefaults(suiteName:suite)!)
         precondition(store.language == (en ? "en-US" : "ja-JP"))
         store.language = en ? "ja-JP" : "en-US"
         precondition(ui("文字起こし") == (en ? "Transcript" : "文字起こし"))

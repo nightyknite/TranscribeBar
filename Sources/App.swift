@@ -54,6 +54,7 @@ struct Main: View {
     @State private var guide = false
     @State private var preferences = false
     @State private var details = false
+    @State private var optionsHeight: CGFloat = 205
     @State private var sideBySide = false
     @State private var pendingPreference: Preference?
     private enum Preference { case guide, recognition, ai }
@@ -691,30 +692,53 @@ struct Main: View {
                 Spacer()
                 if file == nil { Toggle(ui("字幕を表示"),isOn:$s.showCaptions).toggleStyle(.switch) }
             }
+            #if WHISPER
+            HStack {
+                EnginePicker(s:s).fixedSize()
+                Spacer()
+                if file == nil {
+                    Text(s.recognizer == .apple ? ui("字幕は随時更新") : ui("字幕は発話の区切りで更新"))
+                        .font(.caption).foregroundStyle(sub).lineLimit(1)
+                }
+            }
+            #endif
             DisclosureGroup(isExpanded:$details) {
                 ScrollView {
                     advancedOptions.padding(.top,10).padding(.trailing,8)
-                }.frame(height:230)
+                        .onGeometryChange(for:CGFloat.self, of:{ $0.size.height }) { height in
+                            optionsHeight = min(205,ceil(height))
+                        }
+                }.frame(height:optionsHeight)
             } label: {
                 HStack {
                     Text(ui("詳細設定")).bold()
                     Spacer()
                     if !details {
-                        Text(ui(s.recognizer.rawValue) + (s.target.isEmpty ? "" : ui(" ・ 翻訳 ") + (languages[s.target] ?? "")))
-                            .foregroundStyle(sub).font(.caption)
+                        #if WHISPER
+                        if s.turbo.running {
+                            ProgressView().controlSize(.small)
+                            Text(ui("Turboを取得・検証中…")).font(.caption)
+                        } else {
+                            detailsSummary
+                        }
+                        #else
+                        detailsSummary
+                        #endif
                     }
                 }
             }
             Divider()
             if file == nil {
-                Text(ui("参加者の同意を得てください。音声は保存せず、文字起こしをこのMacに保存します。"))
-                if s.mode != 0 { Text(ui("PC音声には通知音も含まれます。画面とシステムオーディオの収録権限が必要です。")).foregroundStyle(.orange) }
-                if s.showCaptions { Text(ui("画面共有に字幕が映る場合があります。")).foregroundStyle(sub) }
+                VStack(alignment:.leading,spacing:5) {
+                    Text(ui("参加者の同意を得てください。音声は保存せず、文字起こしをこのMacに保存します。"))
+                    if s.mode != 0 { Text(ui("PC音声には通知音も含まれます。画面とシステムオーディオの収録権限が必要です。")) }
+                    if s.showCaptions { Text(ui("画面共有に字幕が映る場合があります。")) }
+                }.font(.callout).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
             }
             HStack {
                 Spacer()
                 Button(ui("キャンセル")) { s.cancelCheck(); s.settingUp = false }.keyboardShortcut(.cancelAction)
-                Button(file == nil ? ui("収録を開始") : ui("文字起こしを開始")) {
+                Button(ui("文字起こしを開始")) {
                     let items = s.current.carryForward(carry)
                     s.settingUp = false
                     Task { await s.endCheck(); await s.start(name, file: file, items: items) }
@@ -724,6 +748,15 @@ struct Main: View {
                 #endif
             }
         }.frame(width:450).padding(24).background(.white).foregroundStyle(ink).onAppear { s.checkMessage = "" }
+    }
+
+    private var detailsSummary: some View {
+        HStack(spacing:5) {
+            Text(s.target.isEmpty ? ui("会議名・翻訳") : ui("翻訳") + " · " + (languages[s.target] ?? ""))
+            #if WHISPER
+            if !s.turbo.installed { Text("·"); Text(ui("Turboを取得")) }
+            #endif
+        }.foregroundStyle(sub).font(.caption)
     }
 
     private var advancedOptions: some View {
@@ -739,12 +772,6 @@ struct Main: View {
             if !s.target.isEmpty { Text(ui("翻訳には両言語のダウンロードが必要です。")).font(.caption).foregroundStyle(sub) }
             #if WHISPER
             VStack(alignment: .leading, spacing: 6) {
-                Picker(ui("音声認識"), selection: $s.recognizer) {
-                    ForEach(s.availableEngines, id: \.self) { Text(ui($0.rawValue)).tag($0) }
-                }.pickerStyle(.menu).disabled(s.turbo.running)
-                Text(s.recognizer == .apple ? ui("入力に合わせて認識途中の字幕も表示します。") :
-                     (file == nil ? ui("発話の区切りや約8秒ごとに処理します。字幕は確定後に表示します。") : ui("このMacで録音を区切って処理します。")))
-                    .font(.caption).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
                 if s.turbo.running {
                     HStack {
                         ProgressView().controlSize(.small)

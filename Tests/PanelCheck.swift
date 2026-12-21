@@ -6,7 +6,16 @@ import SwiftUI
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         UserDefaults.standard.register(defaults:["guideCompleted":true])
-        let s = Store(path:FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        let suite = "PanelCheck." + UUID().uuidString
+        let defaults = UserDefaults(suiteName:suite)!
+        let root = FileManager.default.temporaryDirectory.appending(path:suite)
+        defer { defaults.removePersistentDomain(forName:suite); try? FileManager.default.removeItem(at:root) }
+        let path = root.appending(path:"meetings.json")
+        let s = Store(path:path,defaults:defaults)
+        s.options = RecognitionOptions(defaults)
+        #if WHISPER
+        s.turbo.installed = false
+        #endif
         let main = NSWindow(contentRect:NSRect(x:80,y:80,width:1050,height:690),styleMask:[.titled,.miniaturizable],backing:.buffered,defer:false)
         main.contentView = NSHostingView(rootView:Main(s:s,offerGuide:true).foregroundStyle(ink).tint(pine).preferredColorScheme(.light))
         main.orderFront(nil)
@@ -25,6 +34,17 @@ import SwiftUI
             view.cacheDisplay(in:view.bounds,to:rep)
             try rep.representation(using:.png,properties:[:])!.write(to: URL(fileURLWithPath:"build/test/" + name + ".png"))
         }
+        #if WHISPER
+        s.turbo.installed = true
+        s.recognizer = .turbo
+        try await Task.sleep(for:.milliseconds(200))
+        let launcher = mini.contentView!
+        let image = launcher.bitmapImageRepForCachingDisplay(in:launcher.bounds)!
+        launcher.cacheDisplay(in:launcher.bounds,to:image)
+        try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"build/test/turbo.png"))
+        s.recognizer = .whisper
+        s.turbo.installed = !AppLanguage.english
+        #endif
         s.mode = 1
         for phase in ["収録中","一時停止中"] {
             s.phase = phase
@@ -54,9 +74,37 @@ import SwiftUI
         s.openFromPanel(.configure)
         try await Task.sleep(for:.milliseconds(650))
         guard let sheet = main.attachedSheet, let content = sheet.contentView else { throw Issue("Missing setup sheet") }
+        sheet.makeKeyAndOrderFront(nil)
+        content.layoutSubtreeIfNeeded()
+        content.displayIfNeeded()
+        try await Task.sleep(for:.milliseconds(400))
+        func checkPopups(_ view:NSView) {
+            if let button = view as? NSPopUpButton {
+                print("Popup",button.title,button.frame,button.isHiddenOrHasHiddenAncestor)
+                precondition(button.frame.width > 0 && !button.title.isEmpty)
+            }
+            view.needsDisplay = true
+            view.subviews.forEach(checkPopups)
+        }
+        checkPopups(content)
+        content.displayIfNeeded()
+        try await Task.sleep(for:.milliseconds(200))
         let rep = content.bitmapImageRepForCachingDisplay(in:content.bounds)!
         content.cacheDisplay(in:content.bounds,to:rep)
         try rep.representation(using:.png,properties:[:])!.write(to: URL(fileURLWithPath:"build/test/details.png"))
         print("Detailed settings opened",content.bounds.size)
+        s.language = "fr-FR"
+        s.showCaptions = true
+        await s.flush()
+        let restored = Store(path:path,defaults:defaults)
+        precondition(restored.mode == 0 && !restored.showCaptions && restored.language == "fr-FR")
+        #if WHISPER
+        precondition(restored.recognizer == .whisper)
+        #endif
+        defaults.set("invalid",forKey:"spokenLanguage")
+        defaults.set("unknown",forKey:"speechEngine")
+        let fallback = Store(path:path,defaults:defaults)
+        precondition(fallback.recognizer == .apple && fallback.language == (AppLanguage.english ? "en-US" : "ja-JP"))
+        print("Language and model restored, safe input defaults OK")
     }
 }

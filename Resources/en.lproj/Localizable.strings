@@ -505,3 +505,7 @@
 "Hugging Faceから取得後に自動選択します。Smallより処理時間とメモリが必要です。" = "Selected after download from Hugging Face. Uses more time and memory than Small.";
 "Macがスリープに入りました。復帰後に入力を確認して再開してください。" = "Your Mac went to sleep. Check the input and resume after wake.";
 "マイクの構成が変わりました。入力を確認して再開してください。" = "The microphone configuration changed. Check the input and resume.";
+"会議名・翻訳" = "Title and translation";
+"Turboを取得" = "Get Turbo";
+"字幕は随時更新" = "Live captions";
+"字幕は発話の区切りで更新" = "Captions after each phrase";

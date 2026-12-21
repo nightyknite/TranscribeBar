@@ -115,6 +115,20 @@ struct Meters: View {
     }
 }
 
+#if WHISPER
+struct EnginePicker: View {
+    @Bindable var s: Store
+    var body: some View {
+        Picker(ui("音声認識"),selection:$s.recognizer) {
+            ForEach(s.availableEngines,id: \.self) { engine in
+                Text(ui(engine.rawValue)).tag(engine)
+            }
+        }.pickerStyle(.menu).disabled(s.turbo.running)
+            .help(ui("音声認識") + " · " + ui(s.recognizer.rawValue))
+    }
+}
+#endif
+
 struct Mini: View {
     @Bindable var s: Store
     var body: some View {
@@ -152,6 +166,9 @@ struct Mini: View {
                     Image(systemName:"waveform").foregroundStyle(.mint)
                     Text("TranscribeBar").font(.headline)
                     Spacer()
+                    #if WHISPER
+                    EnginePicker(s:s).labelsHidden().controlSize(.small).fixedSize()
+                    #endif
                     Button { s.openFromPanel(.settings) } label: { Image(systemName:"gearshape") }
                         .help(ui("設定")).accessibilityLabel(ui("設定")).buttonStyle(.plain)
                 }
@@ -166,7 +183,9 @@ struct Mini: View {
                     }.labelsHidden().fixedSize()
                     Toggle(ui("字幕"),isOn:$s.showCaptions).toggleStyle(.switch).controlSize(.small).tint(.mint)
                     Spacer()
-                    Button(ui("詳細設定")) { s.openFromPanel(.configure) }.buttonStyle(.plain).foregroundStyle(.mint)
+                    Button { s.openFromPanel(.configure) } label: {
+                        Label(ui("詳細設定"),systemImage:"slider.horizontal.3").font(.callout)
+                    }.buttonStyle(.plain).foregroundStyle(.mint)
                 }
                 Button { Task { await s.toggleRecording() } } label: {
                     Label(ui("文字起こしを開始"),systemImage:"record.circle").font(.headline)

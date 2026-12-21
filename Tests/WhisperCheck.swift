@@ -26,7 +26,9 @@ import AVFoundation
         let folder = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
         defer { try? FileManager.default.removeItem(at:folder) }
         let path = folder.appending(path:"meetings.json")
-        let store = Store(path:path)
+        let suite = "Preferences." + UUID().uuidString
+        defer { UserDefaults.standard.removePersistentDomain(forName:suite) }
+        let store = Store(path:path,defaults:UserDefaults(suiteName:suite)!)
         store.options = RecognitionOptions(UserDefaults(suiteName:UUID().uuidString)!)
         precondition(store.recognizer == .apple)
         store.recognizer = .whisper

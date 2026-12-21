@@ -21,7 +21,7 @@ With **Both**, TranscribeBar keeps the first finalized transcript when the two i
 
 ## Language and recognition
 
-The app follows your Mac’s preferred language. To override it, choose TranscribeBar under System Settings → General → Language & Region → Applications, select English or Japanese, then reopen the app. You can change the spoken language independently for each recording.
+The app follows your Mac’s preferred language. To override it, choose TranscribeBar under System Settings → General → Language & Region → Applications, select English or Japanese, then reopen the app. Select a recognition model in the top right of the mini panel or under **Recognition** when you start a meeting or import a file. The app remembers your spoken language and model on this Mac. If the saved model is missing, it starts with Apple. At launch, captions are off and the input returns to the default chosen during setup.
 
 - **Apple** shows partial captions as you speak. Your Mac may need to download a speech model first.
 - **Whisper Large v3 Turbo** is optional. Open **Advanced** for a new meeting or audio import, then select **Download Whisper Large v3 Turbo (574 MB)**. The app verifies the download from Hugging Face and selects it automatically. After installation, Turbo works offline and can also be selected from the menu bar. It uses more memory and processing time than Small.
@@ -74,7 +74,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.11.0/TranscribeBar.app
+open build/1.12.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.
