@@ -503,3 +503,5 @@
 "Turboを再取得（約574 MB）" = "Download Turbo again (574 MB)";
 "Whisper Large v3 Turboを取得（約574 MB）" = "Download Whisper Large v3 Turbo (574 MB)";
 "Hugging Faceから取得後に自動選択します。Smallより処理時間とメモリが必要です。" = "Selected after download from Hugging Face. Uses more time and memory than Small.";
+"Macがスリープに入りました。復帰後に入力を確認して再開してください。" = "Your Mac went to sleep. Check the input and resume after wake.";
+"マイクの構成が変わりました。入力を確認して再開してください。" = "The microphone configuration changed. Check the input and resume.";

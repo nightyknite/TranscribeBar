@@ -535,7 +535,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
         capture = nil
         draft = [:]
         levels = [:]
-        recorded = max(recorded, current.speech.compactMap(\.end).max() ?? 0)
+        recorded = current.lines.lazy.filter(\.isSpeech).reduce(recorded) { max($0,$1.end ?? 0) }
     }
     func stop() async {
         guard recording else { return }

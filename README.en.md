@@ -38,6 +38,12 @@ Enable speaker detection in **Dictionary and speakers** after downloading the op
 
 Choose **Edit speaker** on an utterance to name it or update the same estimated speaker on the same input. Check the number of affected utterances before saving. Other manually assigned names and names from older versions are preserved unless you choose to overwrite them.
 
+## Interruptions and recovery
+
+Recording pauses on a sleep notification, a microphone engine configuration change in Mic mode, or an input error. Check the input and resume manually. Whisper buffers up to 20 seconds or 1,200 pending buffers per live input, whichever comes first. If processing falls behind, recording pauses. Audio beyond the limit or during an interruption cannot be recovered.
+
+TranscribeBar retries a locked history write once, in order. If the warning persists, keep the app open and retry saving or export your transcript. After a crash, only data already written to disk can be recovered.
+
 ## Review and export
 
 Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
@@ -66,7 +72,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.9.0/TranscribeBar.app
+open build/1.10.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

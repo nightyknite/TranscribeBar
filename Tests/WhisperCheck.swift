@@ -43,6 +43,29 @@ import AVFoundation
             precondition(quotes.contains { $0.section == 1 })
             precondition(quotes.allSatisfy { quote in saved.lines.contains { $0.id == quote.id && $0.text == quote.text } })
         }
+        let backlog = WhisperBacklog()
+        precondition(backlog.reserve(16000*19))
+        backlog.consumed(16000)
+        precondition(backlog.reserve(32000) && !backlog.reserve(1))
+        backlog.consumed(32000)
+        precondition(!backlog.reserve(320))
+        // Accelerated three-hour stream. Validate accounting across every cut
+        // without holding hours of PCM or running inference on repeated audio.
+        var longWindow = WhisperWindow(file:false)
+        let second = Array(repeating:Float(0.1),count:16000)
+        let pauseSecond = Array(repeating:Float.zero,count:16000)
+        var processed = 0
+        let duration = 3*3600
+        for i in 0..<duration {
+            let frames = i % 13 == 0 ? pauseSecond : second
+            for (offset,block) in longWindow.append(frames,finish:i == duration-1) {
+                precondition(offset == Double(processed)/16000 && block.count <= 8*16000)
+                processed += block.count
+            }
+            precondition((i+1)*16000 - processed < 8*16000)
+        }
+        precondition(processed == duration*16000)
+        print("Three-hour window timeline and bounded backlog OK",processed)
         var window = WhisperWindow(file: false)
         let signal = [Float](repeating: 0.1, count: 16000 * 9) + [Float](repeating: 0, count: 18000)
         var chunks = window.append(signal)

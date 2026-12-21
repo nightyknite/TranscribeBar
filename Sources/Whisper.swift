@@ -243,7 +243,26 @@ struct WhisperOutput {
     }
 }
 
+// Callback sizes vary by device. Limit queued PCM by duration as well as
+// buffer count. Once overloaded, drain only the contiguous prefix.
+final class WhisperBacklog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var remaining = 20 * 16000
+    private var full = false
+    func reserve(_ frames: Int) -> Bool {
+        lock.withLock {
+            guard !full, frames <= remaining else { full = true; return false }
+            remaining -= frames
+            return true
+        }
+    }
+    func consumed(_ frames: Int) {
+        lock.withLock { remaining += frames }
+    }
+}
+
 final class WhisperChannel: AudioFeed {
+    private let backlog = WhisperBacklog()
     private let input = AsyncStream.makeStream(of: [Float].self, bufferingPolicy: .bufferingOldest(1200))
     private let output: WhisperOutput
     private let consumer: Task<Void,Never>
@@ -253,10 +272,11 @@ final class WhisperChannel: AudioFeed {
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
             throw Issue(ui("Whisper用の音声形式を準備できません。"))
         }
-        consumer = Task { [stream = input.stream] in
+        consumer = Task { [stream = input.stream, backlog] in
             var window = WhisperWindow(file: false)
             do {
                 for await samples in stream {
+                    backlog.consumed(samples.count)
                     try Task.checkCancellation()
                     try await output.process(window.append(samples))
                 }
@@ -269,8 +289,12 @@ final class WhisperChannel: AudioFeed {
         super.init(output.name, fmt)
     }
     override func consume(_ buffer: AVAudioPCMBuffer, time: Double?) throws {
+        guard backlog.reserve(Int(buffer.frameLength)) else {
+            throw Issue(ui("Whisperの認識が追いつきません。Apple標準での収録をお試しください。"))
+        }
         output.timeline.append(buffer, time: time, keep: false)
         if case .dropped = input.continuation.yield(AudioTimeline.mono(buffer)) {
+            input.continuation.finish()
             throw Issue(ui("Whisperの認識が追いつきません。Apple標準での収録をお試しください。"))
         }
     }

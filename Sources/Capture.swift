@@ -1,4 +1,5 @@
 import AVFoundation
+import AppKit
 import ScreenCaptureKit
 import Speech
 
@@ -136,7 +137,7 @@ final class Channel: AudioFeed {
     var voices: VoiceGroups?
     let analyzer: SpeechAnalyzer
     let module: SpeechTranscriber
-    let input = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingNewest(500))
+    let input = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .bufferingOldest(500))
     var consumer: Task<Void, Never>?
     init(_ name: String, _ module: SpeechTranscriber, _ format: AVAudioFormat) {
         self.module = module
@@ -191,6 +192,27 @@ protocol CaptureSession: AnyObject {
     func stop(discard: Bool) async
 }
 
+// Scope observers to the active session. A stale device notification must
+// never pause the next recording or reopen a microphone after wake.
+final class CaptureInterruptions {
+    private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
+
+    init(workspace: NotificationCenter, devices: NotificationCenter, engine: AVAudioEngine?,
+         notify: @escaping @Sendable (Error) -> Void) {
+        let sleep = workspace.addObserver(forName:NSWorkspace.willSleepNotification,object:nil,queue:nil) { _ in
+            notify(Issue(ui("Macがスリープに入りました。復帰後に入力を確認して再開してください。")))
+        }
+        tokens.append((workspace,sleep))
+        if let engine {
+            let change = devices.addObserver(forName:.AVAudioEngineConfigurationChange,object:engine,queue:nil) { _ in
+                notify(Issue(ui("マイクの構成が変わりました。入力を確認して再開してください。")))
+            }
+            tokens.append((devices,change))
+        }
+    }
+    deinit { for (center,token) in tokens { center.removeObserver(token) } }
+}
+
 final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession {
     let queue = DispatchQueue(label: "transcribebar.audio")
     let engine = AVAudioEngine()
@@ -198,6 +220,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     var channels = [SCStreamOutputType:AudioFeed]()
     var tapped = false
     private var epoch: Double?
+    private var interruptions: CaptureInterruptions?
+    private let failureLock = NSLock()
+    private var reported = false
     let failed: CaptureFailure
     let recognizer: SpeechEngine
     private let whisperPrompt: String
@@ -301,8 +326,21 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
             try Task.checkCancellation()
             try await s.startCapture()
         }
+        if receive != nil {
+            let workspace = await MainActor.run { NSWorkspace.shared.notificationCenter }
+            interruptions = CaptureInterruptions(workspace:workspace,devices:.default,engine:tapped ? engine : nil) { [weak self] error in
+                self?.report(error)
+            }
+        }
     }
-    func report(_ error: Error) { Task { @MainActor in failed(error) } }
+    func report(_ error: Error) {
+        let first = failureLock.withLock {
+            if reported { return false }
+            reported = true
+            return true
+        }
+        if first { Task { @MainActor in failed(error) } }
+    }
     func stream(_ stream: SCStream, didStopWithError error: Error) { report(error) }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let channel = channels[type] else { return }
@@ -316,6 +354,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
         try channel.feed(sample,time:pts.isFinite ? relative : nil)
     }
     func stop(discard: Bool = false) async {
+        interruptions = nil
         if tapped { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
         if let stream {
             try? await stream.stopCapture()

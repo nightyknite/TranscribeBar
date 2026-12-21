@@ -74,7 +74,16 @@ final class History: @unchecked Sendable {
         }
     }
 
-    private var failure: Issue { Issue(String(cString: sqlite3_errmsg(db))) }
+    private struct Busy: LocalizedError {
+        let errorDescription: String?
+    }
+    private var failure: Error {
+        let message = String(cString:sqlite3_errmsg(db))
+        switch sqlite3_errcode(db) {
+        case SQLITE_BUSY, SQLITE_LOCKED: return Busy(errorDescription:message)
+        default: return Issue(message)
+        }
+    }
 
     private func transaction(_ work: () throws -> Void) throws {
         try query("BEGIN IMMEDIATE")
@@ -144,6 +153,17 @@ final class History: @unchecked Sendable {
     }
 
     func write(_ changes: [Change]) async throws {
+        do {
+            try await commit(changes)
+        } catch is Busy {
+            // The transaction either never began or rolled back. Retry the same
+            // batch once, without letting newer changes overtake it.
+            try await Task.sleep(for:.milliseconds(250))
+            try await commit(changes)
+        }
+    }
+
+    private func commit(_ changes: [Change]) async throws {
         try await withCheckedThrowingContinuation { completion in
             queue.async { [self] in
                 do {

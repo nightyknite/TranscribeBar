@@ -118,6 +118,33 @@ final class MockCapture: CaptureSession {
         let afterStop = Store(path:path)
         precondition(afterStop.recovered.isEmpty && afterStop.current.id == interrupted)
         print("Capture interruption, resume and clean shutdown OK")
+        let workspace = NotificationCenter()
+        let devices = NotificationCenter()
+        let engine = AVAudioEngine()
+        for sleep in [true,false] {
+            await s.start("中断通知テスト")
+            let meeting = s.selected
+            let sink = interrupt!
+            sessions.last?.final = "中断前の発言。"
+            var monitor: CaptureInterruptions? = CaptureInterruptions(workspace:workspace,devices:devices,engine:engine) { error in
+                Task { @MainActor in sink(error) }
+            }
+            devices.post(name:.AVAudioEngineConfigurationChange,object:AVAudioEngine())
+            await Task.yield()
+            precondition(s.live)
+            if sleep { workspace.post(name:NSWorkspace.willSleepNotification,object:nil) }
+            else { devices.post(name:.AVAudioEngineConfigurationChange,object:engine) }
+            for _ in 0..<300 where !s.paused { try await Task.sleep(for:.milliseconds(10)) }
+            precondition(monitor != nil && s.paused && s.error.contains(sleep ? "スリープ" : "マイク"))
+            monitor = nil
+            let checkpoint = Store(path:path)
+            precondition(checkpoint.current.id == meeting && checkpoint.current.lines.last?.text == "中断前の発言。")
+            s.error = ""
+            await s.togglePause()
+            precondition(s.live && s.selected == meeting)
+            await s.stop()
+        }
+        print("Simulated sleep and microphone changes, saved tail and manual resume OK")
         let denied = NSError(domain:SCStreamError.errorDomain,code:SCStreamError.Code.userDeclined.rawValue,
                              userInfo:[NSLocalizedDescriptionKey:"TCC denied"])
         precondition(AudioAccess.denied(NSError(domain:"Unrelated",code:denied.code)) == nil)
