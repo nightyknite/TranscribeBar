@@ -378,13 +378,13 @@
 "引継ぎ・" = "Carried over · ";
 "## 文字起こし\n" = "## Transcript\n";
 "新機能リリース定例" = "Product launch check-in";
-"先行公開は来週火曜に決定。初日は既存ユーザーに限定し、反応を見て公開範囲を広げます。" = "Early access is proposed for next Tuesday, starting with current users and expanding based on feedback.";
+"先行公開は来週火曜が候補です。初日の対象は既存ユーザーに決まりました。" = "Next Tuesday was proposed for early access. The team agreed to limit day one to existing users.";
 "今日は先行公開の日程と、初日にどこまで公開するかを決めましょう。" = "Let's set the early access date and decide who gets access on day one.";
 "テストは順調です。月曜に最終チェックをすれば、翌日には出せそうです。" = "Testing is going well. If we finish the final checks on Monday, we can launch the next day.";
-"では先行公開は来週の火曜に決定しましょう。初日は既存ユーザー限定で進めます。" = "I propose next Tuesday for early access. We will start with existing users.";
+"では先行公開は来週の火曜に決定しましょう。初日は既存ユーザー限定で進めます。" = "I propose next Tuesday for early access, starting with existing users.";
 "月曜の午前までに、私が案内メールの文面を共有します。" = "I will share a draft of the announcement by Monday morning.";
 "問い合わせが増えた場合の一次対応は、誰にお願いしましょうか？" = "Who will handle initial support if requests increase?";
-"サポートチームの体制を確認して、今日中に担当を決めましょう。" = "Let's check support capacity and assign an owner today.";
+"初日の対象は既存ユーザーに決定しました。" = "We agreed to limit day one to existing users.";
 "Ollamaへの接続がタイムアウトしました。" = "Ollama connection timed out.";
 "Ollamaの応答がタイムアウトしました。軽いモデルをお試しください。" = "Ollama timed out. Try a smaller model.";
 "Ollamaに接続できません。AI設定から再接続してください。" = "Could not connect to Ollama. Check that it is running.";

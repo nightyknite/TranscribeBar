@@ -26,22 +26,39 @@ enum Kind: String, CaseIterable, Codable {
     }
     static func explicitDecision(_ text: String) -> Bool {
         let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isUncertain(t) else { return false }
+        guard !isUncertain(t), !t.contains("不合意"), !t.contains("不決定"),
+              t.range(of: #"\b(?:we|the team) (?:have |has )?(?:agreed|decided) (?:to|on) (?:possibly|consider|discuss whether)\b"#,options:.regularExpression) == nil else { return false }
         return t.range(of: #"(決定|確定|合意)(しました|します|した|です|となりました|となった)?[。！!\.\s]*$|決まりました[。！!\s]*$|^(we|the team) (have |has )?(agreed to|agreed on|decided to|decided on) "#, options:.regularExpression) != nil
     }
-    private static func isUncertain(_ t: String) -> Bool {
+    static func isUncertain(_ t: String) -> Bool {
         ["?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
-                "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら",
+                "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら","されたら","できたら","であれば",
                 "要確認","仮決定","仮合意","暫定","仮確定","不確定","未承認","条件付き",
                 "取消","白紙","一旦","いったん"," not ","never ","pending","tentative",
-                "provisional"," if ","unless ","subject to ","provided that ","cancelled","canceled"].contains(where:t.contains)
+                "却下","取り下げ","キャンセル","中止案","見直し中","未成立","合意せず",
+                "provisional","probably","possibly","might ","may be ","on hold","postponed","withdrawn"," if ","unless ","subject to ","provided that ","cancelled","canceled"].contains(where:t.contains)
             || t.range(of: #"^(?:we|the team) .*\b(but|however|depending on)\b"#,options:.regularExpression) != nil
     }
+    // Apply the same exclusions to model-selected follow-ups and task badges.
+    static func excludesAction(_ text: String) -> Bool {
+        let t = text.lowercased().replacingOccurrences(of:"’",with:"'")
+        if t.range(of:#"^(どうぞ|引き続き|本日も)?よろしくお願い(いた)?します[。！!\s]*$"#,options:.regularExpression) != nil { return true }
+        if t.range(of:#"^(?:it|there|this|that) will\b|^(?:ok|okay|thanks|thank you|はい|了解しました|承知しました|ありがとうございます)[。.!！\s]*$"#,options:.regularExpression) != nil { return true }
+        if ["しません","できません","しない","できない","ませんでした","見送ります","取りやめ","提案です","検討しましょう","済ませました","不要","見送り","中止","中断","撤回","却下","取り消","取消","取り下げ",
+            "保留","仮に","場合","ならば","できたら","されたら","であれば","かもしれ","検討中","完了済","対応済","提出済","送付済","共有済"].contains(where:t.contains) { return true }
+        if t.range(of:#"(ました|済みです|完了です|ましたので|だった|する予定です)[。！!\s]*$"#,options:.regularExpression) != nil { return true }
+        return t.range(of:#"\b(?:will not|won't|can't|cannot|may not|will never|will no longer|would|will try to|no longer|already|never|cancelled|canceled|withdrawn|on hold|if|unless|subject to|might|possibly|completed|done)\b"#,options:.regularExpression) != nil
+    }
     static func detect(_ text: String) -> Self? {
-        let t = text.lowercased()
+        let t = text.lowercased().trimmingCharacters(in:.whitespacesAndNewlines)
         if ["？","?","要確認","未定","未確定","未解決","未決定","決まっていません","決定していません","未合意","pending"].contains(where: t.contains) { return .question }
         if explicitDecision(t) { return .decision }
-        if ["までに","担当します","お願いします","対応します","todo","will ","i’ll","i'll"].contains(where: t.contains) { return .task }
+        if !excludesAction(t) {
+            let request = ["担当します","お願いします","対応します","引き受けます"].contains(where:t.contains)
+            let deadline = t.contains("までに") && !t.hasSuffix("までに") && !t.hasSuffix("までに。")
+            let commitment = t.range(of:#"\b(?:todo\b|(?:i|we|the team)(?: will|['’]ll)\s+(?!(?:be|probably|possibly|likely)\b)|[a-z]+ will (?:send|review|prepare|share|submit|update|check|deliver|follow up)\b)"#,options:.regularExpression) != nil
+            if request || deadline || commitment { return .task }
+        }
         if ["にします。","で進めます。"].contains(where:t.hasSuffix), !isUncertain(t) { return .decision }
         return nil
     }
@@ -124,14 +141,14 @@ struct Meeting: Identifiable, Codable {
     }
     static var example: Meeting {
         var m = Meeting(title: ui("新機能リリース定例"), demo: true)
-        m.summary = ui("先行公開は来週火曜に決定。初日は既存ユーザーに限定し、反応を見て公開範囲を広げます。")
+        m.summary = ui("先行公開は来週火曜が候補です。初日の対象は既存ユーザーに決まりました。")
         for (i,t) in [
             ui("今日は先行公開の日程と、初日にどこまで公開するかを決めましょう。"),
             ui("テストは順調です。月曜に最終チェックをすれば、翌日には出せそうです。"),
             ui("では先行公開は来週の火曜に決定しましょう。初日は既存ユーザー限定で進めます。"),
             ui("月曜の午前までに、私が案内メールの文面を共有します。"),
             ui("問い合わせが増えた場合の一次対応は、誰にお願いしましょうか？"),
-            ui("サポートチームの体制を確認して、今日中に担当を決めましょう。")
+            ui("初日の対象は既存ユーザーに決定しました。")
         ].enumerated() {
             m.lines.append(Line(source: i%2 == 0 ? "マイク" : "PC音声", seconds: Double(i*16+3), text: t, kind: Kind.detect(t)))
         }

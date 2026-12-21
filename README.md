@@ -8,7 +8,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 マイク、PC 音声、または両方を記録できます。収録中は半透明の字幕を表示し、終了後は Markdown、TXT、JSON、SRT に書き出せます。
 
-**v1.10.0** では収録中のスリープやマイク構成の変更に対応し、保存先の一時的なロックに対する自動再試行を追加しました。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
+**v1.11.0** では会議議事録に明示的な訂正や撤回を反映し、完了済みの作業や否定された依頼を新規タスクに分類しにくくしました。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
 
 [プライバシー](PRIVACY.md) · [利用規約案](TERMS.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [セキュリティ報告](SECURITY.md)
 
@@ -37,7 +37,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 ```sh
 bash build.sh
-open build/1.10.0/TranscribeBar.app
+open build/1.11.0/TranscribeBar.app
 ```
 
 **初回起動前に旧版（TranscribeBar 0.4 以前、JotBaton）の収録とアプリを終了してください。** v0.5 以降は初回起動時に旧版の履歴を SQLite に移行します。その後は旧版での変更が反映されません。
@@ -206,7 +206,9 @@ AI処理の前に `127.0.0.1:11434` の状態を確認し、クラウドが無�
 
 選択したAIを利用できる場合は「AI要約」で会議議事録・商談・採用面接・YouTube・セミナーから形式を選べます。会議議事録では「要点」「決定事項」「次の行動・未解決事項」に分けます。空の項目は省略します。
 
-「会議議事録」では、AIが選んだ発言と、決定や次の作業を表す発言を、時刻付きで原文から抜粋します。時刻を押すと該当箇所に移動します。「決定事項」は明示的な決定・合意表現に限定します。担当や期限を推測で書き足さず、メモ・引き継ぎも対象から外します。要点は最大3件、決定事項と次の行動・未解決事項は各6件までの抜粋です。AIが議題を選ばなかった場合は、先頭の発言を代わりに掲載しません。暫定案や条件付きの合意を決定事項に含めにくくしています。後で取り消された決定が残ることがあります。ほかの4形式は従来どおり文章を生成します。以前の会議に適用するには、要約の更新ボタンを押してください。
+「会議議事録」では、AIが選んだ発言と、決定や次の作業を表す発言を、時刻付きで原文から抜粋します。時刻を押すと該当箇所に移動します。「決定事項」は明示的な決定・合意表現に限定します。担当や期限を推測で書き足さず、メモ・引き継ぎも対象から外します。要点は最大3件、決定事項と次の行動・未解決事項は各6件までの抜粋です。AIが議題を選ばなかった場合は、先頭の発言を代わりに掲載しません。暫定案や条件付きの合意を決定事項に含めにくくしています。ほかの4形式は従来どおり文章を生成します。以前の会議に適用するには、要約の更新ボタンを押してください。
+
+「公開日は火曜に決定しました」の後で「公開日は金曜に変更しました」と発言した場合、議事録の決定事項には後の発言を引用します。「公開日の決定を撤回します」なら撤回を要点に残します。日付、期限、担当、会場、予算などの項目名が一致し、対象の引用が1件に絞れる場合に対応します。対象を省略した訂正、異なる言い回し、複数の候補がある場合は古い決定が残ることがあります。文字起こし原文と発言ごとの分類はそのまま残します。
 
 収録中は6件ごとと終了時に更新します。長い記録は分割して前の要約に追加します。形式の変更時は最初から要約し直し、成功したら会議ごとに形式と結果を保存します。要約には漏れや分類の誤りがあり得るため、担当・期限・決定事項は原文と照合してください。
 
@@ -307,7 +309,7 @@ swiftc -DTESTING Sources/*.swift Tests/Recording.swift -o build/recording
 build/recording --timeout
 # 任意。テスト中の一時的なキー登録とプロセス内の模擬イベントで確認します
 build/recording --shortcuts
-swiftc Sources/Localization.swift Sources/{Capture,Speakers}.swift Sources/Notes.swift Tests/Check.swift -o build/check
+swiftc Sources/Localization.swift Sources/{Capture,EchoFilter,Speakers}.swift Sources/Notes.swift Tests/Check.swift -o build/check
 build/check
 swiftc -parse-as-library Tests/Audio.swift -o build/prepare
 build/prepare
@@ -322,14 +324,14 @@ build/ollamacheck --model
 swiftc Sources/Localization.swift Sources/Notes.swift Tests/AI.swift -o build/ai
 build/ai
 say -v Kyoko -o build/remote.aiff '金曜日の午後に資料を提出します。次の打ち合わせはいつですか。'
-swiftc Sources/Localization.swift Sources/{Capture,Speakers}.swift Tests/Dual.swift -o build/dual
+swiftc Sources/Localization.swift Sources/{Capture,EchoFilter,Speakers}.swift Tests/Dual.swift -o build/dual
 build/dual build/sample.aiff build/remote.aiff
 # 日英翻訳モデルを導入した環境で実行
 swiftc -DTESTING Sources/*.swift Tests/Flow.swift -o build/flow
 build/flow build/sample.aiff
-swiftc Sources/Localization.swift Sources/{Capture,Speakers,Notes,Export,Briefing}.swift Tests/Exports.swift -o build/exports
+swiftc Sources/Localization.swift Sources/{Capture,EchoFilter,Speakers,Notes,Export,Briefing}.swift Tests/Exports.swift -o build/exports
 build/exports
-swiftc Sources/Localization.swift Sources/{Capture,Speakers,Notes,Export,Briefing,LocalSummary,Ollama,OllamaRuntime}.swift Tests/BriefingCheck.swift -o build/briefing
+swiftc Sources/Localization.swift Sources/{Capture,EchoFilter,Speakers,Notes,Export,Briefing,LocalSummary,Ollama,OllamaRuntime}.swift Tests/BriefingCheck.swift -o build/briefing
 build/briefing
 mkdir -p build/test
 swiftc -DTESTING Sources/*.swift Tests/SetupCheck.swift -o build/test/setupcheck

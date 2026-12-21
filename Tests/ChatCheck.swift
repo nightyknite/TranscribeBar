@@ -131,9 +131,16 @@ import FoundationModels
             print("Question only:", reply)
             let summary = try await ai.summarize(.meeting, LocalSummary.Result(), Meeting.example.lines)
             precondition(!summary.text.isEmpty && !summary.text.contains("任せます"))
-            precondition(!summary.text.contains("【決定事項】"))
+            let decisions = summary.quotes?.filter { $0.section == 1 }
+            precondition(decisions?.map(\.text) == ["初日の対象は既存ユーザーに決定しました。"])
             precondition(summary.quotes?.allSatisfy { quote in Meeting.example.lines.contains { $0.text == quote.text } } == true)
             print("Sample summary:", summary.text)
+            let old = Line(source:"マイク",seconds:1,text:"公開日は火曜に決定しました。")
+            let update = Line(source:"PC音声",seconds:72,text:"公開日は金曜に変更しました。")
+            let initial = try await ai.summarize(.meeting,.init(),[old])
+            let revised = try await ai.summarize(.meeting,initial,[update])
+            precondition(revised.quotes?.map(\.id) == [update.id] && !revised.text.contains("火曜"))
+            print("Incremental correction:",revised.text)
         }
     }
 }

@@ -67,6 +67,46 @@ import Foundation
         precondition(quotes.filter { $0.section == 1 }.map(\.id) == [confirmed.id])
         precondition(quotes.allSatisfy { q in records.contains { $0.isSpeech && $0.id == q.id && $0.text == q.text } })
         precondition(LocalSummary.evidence([confirmed],previous:quotes,topic:1,followUp:0).count == quotes.count)
+        let negatives = ["金曜までに提出しません。","月曜までに送付しました。","よろしくお願いします。",
+                         "仮に承認された場合は対応します。","I will not send the report.","We’ll submit if approved.",
+                         "It will rain tomorrow.","The report is already done.","The deadline is on hold."]
+        for text in negatives {
+            precondition(Kind.detect(text) != .task, text)
+            let row = Line(source:"録音",seconds:3,text:text)
+            let selected = LocalSummary.evidence([row],previous:[],topic:0,followUp:1)
+            precondition(selected.allSatisfy { $0.section == 0 },text)
+        }
+        for text in ["金曜までに提出します。","レビューをお願いします。","I’ll send the draft.","Sam will review the budget."] {
+            precondition(Kind.detect(text) == .task,text)
+        }
+        for text in ["We agreed to consider Friday.","担当は不合意です。","新案は取り下げで未決定です。"] {
+            precondition(!Kind.explicitDecision(text),text)
+        }
+        func speech(_ t:Double, _ text:String) -> Line { Line(source:"録音",seconds:t,text:text) }
+        let start = speech(10,"公開日は火曜に決定しました。")
+        let other = speech(11,"発売日は水曜に決定しました。")
+        let correction = speech(20,"訂正、公開日は木曜に変更しました。")
+        let revise = speech(30,"公開日の決定を撤回します。")
+        let before = LocalSummary.evidence([start,other],previous:[],topic:1,followUp:0)
+        let after = LocalSummary.evidence([correction],previous:before,topic:1,followUp:1)
+        precondition(after.map(\.id) == [other.id,correction.id])
+        let final = LocalSummary.evidence([revise],previous:after,topic:0,followUp:0)
+        precondition(final.filter { $0.section == 1 }.map(\.id) == [other.id])
+        precondition(final.first?.text == revise.text && final.first?.seconds == 30)
+        precondition(LocalSummary.evidence([start],previous:final,topic:1,followUp:0).map(\.id) == final.map(\.id))
+        for text in ["公開日は金曜に変更しますか？","公開日は金曜に仮決定です。","公開日の決定を撤回しません。","先ほどの決定を撤回します。"] {
+            let unchanged = LocalSummary.evidence([speech(13,text)],previous:before,topic:0,followUp:0)
+            precondition(unchanged.filter { $0.section == 1 }.map(\.id) == [start.id,other.id],text)
+        }
+        let owners = [speech(1,"担当は山田さんに決定しました。"),speech(2,"担当は佐藤さんに決定しました。")]
+        precondition(LocalSummary.evidence(owners,previous:[],topic:0,followUp:0).map(\.id) == owners.map(\.id))
+        let english = [speech(1,"The launch date is confirmed for Wednesday."),speech(2,"The launch date is postponed.")]
+        let moved = speech(2,"The launch date has been moved to Friday.")
+        let updated = LocalSummary.evidence([english[0],moved],previous:[],topic:0,followUp:0)
+        precondition(updated.map(\.id) == [moved.id] && updated.first?.section == 1)
+        let result = LocalSummary.evidence(english,previous:[],topic:0,followUp:0)
+        precondition(result.map(\.id) == [english[1].id] && result.first?.section == 0)
+        print("Japanese and English commitments, corrections, withdrawal and unrelated decisions OK")
         let long = Line(source:"録音",seconds:17,text:String(repeating:"音",count:3000))
         let chunks = LocalSummary.chunks([long][...])
         precondition(chunks.count == 3 && chunks.allSatisfy { $0.count <= 1050 && $0.hasPrefix("[00:17") })
