@@ -11,11 +11,18 @@ actor WhisperDecoder {
     private let prompt: String
     static let modelName = "ggml-small-q5_1.bin"
 
-    static func load(_ language: String, prompt: String = "", model: URL? = Bundle.main.url(forResource: modelName, withExtension: nil)) async throws -> WhisperDecoder {
+    static func load(_ language: String, prompt: String = "", engine: SpeechEngine = .whisper, model override: URL? = nil) async throws -> WhisperDecoder {
+        let turbo = engine == .turbo
+        let model = override ?? (turbo ? TurboModel.location : Bundle.main.url(forResource:modelName,withExtension:nil))
+        if turbo, let model, !TurboModel.available(at:model) {
+            throw Issue(ui("詳細設定からTurboを取得するか、Whisper Smallを選んでください。"))
+        }
         guard let model else { throw Issue(ui("Whisperモデルが見つかりません。Apple標準に切り替えてください。")) }
         let data = try Data(contentsOf: model, options: .mappedIfSafe)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard hash == "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb" else {
+        let expected = turbo ? TurboModel.digest : "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb"
+        guard hash == expected else {
+            if turbo { throw Issue(ui("Turboの検証に失敗しました。再ダウンロードしてください。")) }
             throw Issue(ui("Whisperモデルを検証できません。Apple標準に切り替えてください。"))
         }
         try Task.checkCancellation()

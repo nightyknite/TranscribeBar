@@ -17,19 +17,20 @@ Transcribe a conversation, call or video on your Mac without inviting a bot. Cho
 
 Choose **History** to try the sample, or **Import audio** to transcribe an existing file. Neither requires microphone or system audio access.
 
-With **Both**, TranscribeBar keeps the first finalized transcript when the two inputs closely match in wording, timing and volume changes. It compares up to 60 seconds of levels in memory. Short replies and partial captions can still appear twice. Simultaneous identical phrases may be merged. Whisper Small also filters steady noise, which can sometimes exclude speech with little variation in volume.
+With **Both**, TranscribeBar keeps the first finalized transcript when the two inputs closely match in wording, timing and volume changes. It compares up to 60 seconds of levels in memory. Short replies and partial captions can still appear twice. Simultaneous identical phrases may be merged. Whisper also filters steady noise, which can sometimes exclude speech with little variation in volume.
 
 ## Language and recognition
 
 The app follows your Mac’s preferred language. To override it, choose TranscribeBar under System Settings → General → Language & Region → Applications, select English or Japanese, then reopen the app. You can change the spoken language independently for each recording.
 
 - **Apple** shows partial captions as you speak. Your Mac may need to download a speech model first.
+- **Whisper Large v3 Turbo** is optional. Open **Advanced** for a new meeting or audio import, then select **Download Whisper Large v3 Turbo (574 MB)**. The app verifies the download from Hugging Face and selects it automatically. After installation, Turbo works offline and can also be selected from the menu bar. It uses more memory and processing time than Small.
 - **Whisper Small** runs locally using the bundled model. It transcribes at pauses or after roughly eight seconds of continuous live audio. Very quiet speech may be missed.
 - To translate captions, download both languages and choose a target in **Advanced**. Captions can appear in screen shares and screenshots.
 
 For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
-For Japanese speech in **Whisper Small**, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
+For Japanese speech in either **Whisper** model, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
 
 ## Review and export
 
@@ -59,7 +60,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.7.0/TranscribeBar.app
+open build/1.8.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

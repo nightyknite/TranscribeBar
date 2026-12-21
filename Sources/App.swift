@@ -137,7 +137,14 @@ struct Main: View {
             }
         }
         .onChange(of: s.error) { if !s.error.isEmpty { s.restoreMain() } }
-        .sheet(isPresented: $s.settingUp) { settings.onDisappear { s.cancelCheck() } }
+        .sheet(isPresented: $s.settingUp) {
+            settings.onDisappear {
+                s.cancelCheck()
+                #if WHISPER
+                s.turbo.cancel()
+                #endif
+            }
+        }
         .sheet(item:$exportSnapshot) { snapshot in AIExportSheet(meeting:snapshot) }
         .sheet(isPresented:$showAISettings) { AISettings(store:s) }
         .sheet(isPresented:$showRecognition) { RecognitionSettings(options:s.options) }
@@ -712,6 +719,9 @@ struct Main: View {
                     s.settingUp = false
                     Task { await s.endCheck(); await s.start(name, file: file, items: items) }
                 }.buttonStyle(Solid()).keyboardShortcut(.defaultAction)
+                #if WHISPER
+                .disabled(s.turbo.running)
+                #endif
             }
         }.frame(width:450).padding(24).background(.white).foregroundStyle(ink).onAppear { s.checkMessage = "" }
     }
@@ -730,11 +740,27 @@ struct Main: View {
             #if WHISPER
             VStack(alignment: .leading, spacing: 6) {
                 Picker(ui("音声認識"), selection: $s.recognizer) {
-                    ForEach(SpeechEngine.allCases, id: \.self) { Text(ui($0.rawValue)).tag($0) }
-                }.pickerStyle(.segmented)
+                    ForEach(s.availableEngines, id: \.self) { Text(ui($0.rawValue)).tag($0) }
+                }.pickerStyle(.menu).disabled(s.turbo.running)
                 Text(s.recognizer == .apple ? ui("入力に合わせて認識途中の字幕も表示します。") :
-                     (file == nil ? ui("発話の区切りや約8秒ごとに処理します。字幕は確定後に表示します。") : ui("同梱の多言語モデルで録音を区切って処理します。")))
-                    .font(.caption).foregroundStyle(sub).fixedSize(horizontal: false, vertical: true)
+                     (file == nil ? ui("発話の区切りや約8秒ごとに処理します。字幕は確定後に表示します。") : ui("このMacで録音を区切って処理します。")))
+                    .font(.caption).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
+                if s.turbo.running {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(ui("Turboを取得・検証中…"))
+                        Button(ui("中止")) { s.turbo.cancel() }
+                    }
+                } else if !s.turbo.installed || s.recognizer == .turbo {
+                    Button(s.turbo.installed ? ui("Turboを再取得（約574 MB）") : ui("Whisper Large v3 Turboを取得（約574 MB）")) {
+                        s.turbo.start { if s.settingUp { s.recognizer = .turbo } }
+                    }
+                    Text(ui("Hugging Faceから取得後に自動選択します。Smallより処理時間とメモリが必要です。"))
+                        .font(.caption).foregroundStyle(sub).fixedSize(horizontal:false,vertical:true)
+                }
+                if !s.turbo.failure.isEmpty {
+                    Text(s.turbo.failure).font(.caption).foregroundStyle(.red).fixedSize(horizontal:false,vertical:true)
+                }
             }
             #endif
             if s.options.speakers || (s.options.enabled && !s.options.rules.isEmpty) {

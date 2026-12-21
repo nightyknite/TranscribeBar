@@ -1,6 +1,6 @@
 # TranscribeBar プライバシーポリシー
 
-対象は macOS 版 v1.7.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
+対象は macOS 版 v1.8.0 です。TranscribeBar はアカウントを必要とせず、会議の内容を開発者に送信したり、モデルの学習に使ったりする機能を持ちません。
 
 ## 収録する前に
 
@@ -23,7 +23,7 @@
 
 - 文字起こしと翻訳はMac上で処理します。Appleの言語モデルなどの準備にはOSによるダウンロードが必要な場合があります。
 - 要約、タイトル作成、質問への回答にはAppleの端末内モデルか、同じMacのOllamaを使います。Ollamaを選んだ場合、質問や対象の発言などが `127.0.0.1:11434` のプロセスに渡ります。クラウド無効を確認できるローカルモデルのみを対象とします。ご自身で起動する場合は、信頼できる実行環境とログ設定を確認してください。
-- 任意の話者モデルはHugging Face、Ollama本体はGitHub、追加のAIモデルはOllama経由で取得します。取得先や配信事業者にはIPアドレスや要求ファイルなどが伝わります。これらの取得リクエストに会議の内容を含めません。
+- 任意の話者モデルと Whisper Large v3 Turbo はHugging Face、Ollama本体はGitHub、追加のAIモデルはOllama経由で取得します。取得先や配信事業者にはIPアドレスや要求ファイルなどが伝わります。これらの取得リクエストに会議の内容を含めません。
 - 「外部AI用にコピー…」は内容を確認し、コピーまたはファイル保存する機能です。貼り付けや共有の前に、氏名・連絡先・機密情報が残っていないか確認してください。通常のコピー・保存にはマスキングが適用されません。
 
 クリップボードの同期、クラウドフォルダ、共有先のサービス、画面共有やスクリーンショットを通じて内容が外部に伝わる場合があります。字幕やミニパネルが共有画面に映らない保証はありません。
@@ -32,7 +32,7 @@
 
 ## English
 
-**TranscribeBar privacy policy for macOS v1.7.0**
+**TranscribeBar privacy policy for macOS v1.8.0**
 
 TranscribeBar needs no account. The app has no feature that submits meeting content to its developer or trains models on that content.
 
@@ -50,7 +50,7 @@ History is stored in `~/Library/Application Support/JotBaton/meetings.sqlite3` a
 
 - Speech recognition and translation run on the Mac. macOS may download language resources.
 - Summaries, titles and answers use an on-device Apple model or a local Ollama process at `127.0.0.1:11434`. Ollama receives relevant excerpts and questions. The app checks for local models and disabled cloud access. Review the software and logging settings of any server you run.
-- Optional downloads include speaker models from Hugging Face, Ollama from GitHub and AI models through Ollama. Hosts and delivery services can receive the requested file name and your IP address. Download requests do not include meeting content.
+- Optional downloads include speaker models and Whisper Large v3 Turbo from Hugging Face, Ollama from GitHub and AI models through Ollama. Hosts and delivery services can receive the requested file name and your IP address. Download requests do not include meeting content.
 - Copy for AI creates a local preview for copying or saving. Check names, contact details and confidential material before sharing. Regular copies and exports do not apply masking. Clipboard sync, cloud folders, sharing services, screenshots and screen sharing may expose content, including captions.
 
 Use [Issues](https://github.com/nightyknite/TranscribeBar/issues) for general questions without private information. For security concerns see [SECURITY.md](SECURITY.md#english).

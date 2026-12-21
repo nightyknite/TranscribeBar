@@ -94,6 +94,12 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     private var startup: Task<Void,Error>?
     var preparing: Bool { startup != nil }
     var recognizer = SpeechEngine.apple
+    #if WHISPER
+    let turbo = TurboDownload()
+    var availableEngines: [SpeechEngine] {
+        SpeechEngine.allCases.filter { $0 != .turbo || turbo.installed }
+    }
+    #endif
     var makeCapture: ((@escaping CaptureFailure) -> CaptureSession)?
     private func newSession(_ failure: @escaping CaptureFailure) -> CaptureSession {
         makeCapture?(failure) ?? Capture(recognizer: recognizer, whisperPrompt: glossary.whisperPrompt, failure)

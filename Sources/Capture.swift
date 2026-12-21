@@ -181,6 +181,7 @@ enum SpeechEngine: String, CaseIterable {
     case apple = "Apple標準"
     #if WHISPER
     case whisper = "Whisper Small"
+    case turbo = "Whisper Large v3 Turbo"
     #endif
 }
 
@@ -224,9 +225,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
         }
         #if WHISPER
         var decoder: WhisperDecoder?
-        if receive != nil && recognizer == .whisper {
+        if receive != nil && recognizer != .apple {
             await status(ui("Whisperを準備中…"))
-            decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt)
+            decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt, engine: recognizer)
         }
         #endif
         let echo = mode == 1 && receive != nil ? EchoFilter() : nil
@@ -351,8 +352,8 @@ func speechModule(_ language: String) async throws -> SpeechTranscriber {
 func transcribeFile(_ url: URL, language: String, voices: VoiceGroups? = nil,
                     recognizer: SpeechEngine = .apple, whisperPrompt: String = "", receive: @escaping Receive) async throws {
     #if WHISPER
-    if recognizer == .whisper {
-        let decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt)
+    if recognizer != .apple {
+        let decoder = try await WhisperDecoder.load(language, prompt: whisperPrompt, engine: recognizer)
         try await WhisperOutput(decoder: decoder, name: "録音", voices: voices, receive: receive).transcribe(url)
         return
     }

@@ -101,7 +101,7 @@ struct BarMenu: View {
                 }
                 #if WHISPER
                 Picker(ui("音声認識"), selection: $s.recognizer) {
-                    ForEach(SpeechEngine.allCases, id: \.self) { Text(ui($0.rawValue)).tag($0) }
+                    ForEach(s.availableEngines, id: \.self) { Text(ui($0.rawValue)).tag($0) }
                 }
                 #endif
                 Picker(ui("発話"), selection: $s.language) {

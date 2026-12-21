@@ -495,3 +495,11 @@
 "Whisper用の音声形式を準備できません。" = "Could not prepare audio for Whisper.";
 "Whisperの認識が追いつきません。Apple標準での収録をお試しください。" = "Whisper fell behind. Try Apple speech recognition.";
 "日本語の製品名・略語を英字に補正する（スラック → Slack など）" = "Use English spellings in Japanese transcripts (e.g. スラック → Slack)";
+"Turboを取得できませんでした。通信環境を確認してください。" = "Could not download Turbo. Check your connection.";
+"Turboの検証に失敗しました。再ダウンロードしてください。" = "Turbo verification failed. Download it again.";
+"詳細設定からTurboを取得するか、Whisper Smallを選んでください。" = "Download Turbo in Advanced or choose Whisper Small.";
+"このMacで録音を区切って処理します。" = "Processes the recording in sections on this Mac.";
+"Turboを取得・検証中…" = "Downloading and verifying Turbo…";
+"Turboを再取得（約574 MB）" = "Download Turbo again (574 MB)";
+"Whisper Large v3 Turboを取得（約574 MB）" = "Download Whisper Large v3 Turbo (574 MB)";
+"Hugging Faceから取得後に自動選択します。Smallより処理時間とメモリが必要です。" = "Selected after download from Hugging Face. Uses more time and memory than Small.";
