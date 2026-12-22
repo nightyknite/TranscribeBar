@@ -25,8 +25,10 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 
 - **Apple** shows partial captions as you speak. Your Mac may need to download a speech model first.
 - **Whisper Large v3 Turbo** is optional. Open **Advanced** for a new meeting or audio import, then select **Download Whisper Large v3 Turbo (574 MB)**. The app verifies the download from Hugging Face and selects it automatically. After installation, Turbo works offline and can also be selected from the menu bar. It uses more memory and processing time than Small.
-- **Whisper Small** runs locally using the bundled model. It transcribes at pauses or after roughly eight seconds of continuous live audio. Very quiet speech may be missed.
+- **Whisper Small** runs locally using the bundled model. Very quiet speech may be missed.
 - To translate captions, download both languages and choose a target in **Advanced**. Captions can appear in screen shares and screenshots.
+
+With the caption window open, both Whisper models try to generate previews at about 2.4 and 5.2 seconds of continuous speech. Allow extra time for recognition. Previews cost additional processing time and may be skipped when the Mac falls behind. Wording can change until a pause or the eight-second limit triggers final recognition. Only final text is saved, summarized or translated. Audio imports skip previews.
 
 For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
@@ -74,7 +76,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.12.0/TranscribeBar.app
+open build/1.13.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

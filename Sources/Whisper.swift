@@ -75,6 +75,12 @@ actor WhisperDecoder {
         return false
     }
 
+    // Both inputs share this decoder. Recheck after waiting for the other input.
+    func preview(_ samples: [Float], backlog: WhisperBacklog) -> [Utterance]? {
+        guard backlog.canPreview else { return nil }
+        return try? recognize(samples)
+    }
+
     func recognize(_ samples: [Float]) throws -> [Utterance] {
         try Task.checkCancellation()
         // Avoid inventing text during silence and pad short final phrases for the encoder.
@@ -158,6 +164,7 @@ struct WhisperWindow {
     private var quiet = 0
     private var recentPause: Int?
     private var frames = 0
+    private var nextPreview = 38400 // 2.4 seconds
     let file: Bool
     init(file: Bool) { self.file = file }
 
@@ -190,10 +197,20 @@ struct WhisperWindow {
         return chunks
     }
 
+    // Read the current prefix without moving the final transcription boundary.
+    // Skip stale checkpoints, pauses and the last second before a forced cut.
+    mutating func preview() -> (Double,[Float])? {
+        guard !file, scanned >= nextPreview else { return nil }
+        nextPreview = scanned < 83200 ? 83200 : Int.max // 5.2 seconds
+        guard scanned < 7 * Self.sampleRate, quiet < 2560 else { return nil }
+        return (Double(frames)/Double(Self.sampleRate),pending)
+    }
+
     private mutating func take(_ count: Int) -> (Double,[Float]) {
         let chunk = (Double(frames) / Double(Self.sampleRate), Array(pending.prefix(count)))
         pending.removeFirst(count)
         frames += count
+        nextPreview = 38400
         scanned = 0
         quiet = 0
         recentPause = nil
@@ -208,9 +225,14 @@ struct WhisperOutput {
     let receive: Receive
     let timeline = AudioTimeline()
 
-    func process(_ blocks: [(Double,[Float])]) async throws {
-        for (offset, pcm) in blocks {
-            for part in try await decoder.recognize(pcm) {
+    func process(_ blocks: [(Double,[Float])], clearingPreview: Bool = false) async throws {
+        for (i,block) in blocks.enumerated() {
+            let (offset, pcm) = block
+            let parts = try await decoder.recognize(pcm)
+            if i == 0 && clearingPreview && parts.isEmpty {
+                await receive(name,"",true,timeline.map(offset),timeline.map(offset,end:true),nil)
+            }
+            for part in parts {
                 var speaker: String?
                 if let voices {
                     let from = Int(part.start * 16000)
@@ -249,6 +271,12 @@ final class WhisperBacklog: @unchecked Sendable {
     private let lock = NSLock()
     private var remaining = 20 * 16000
     private var full = false
+    private var finishing = false
+    var isFinishing: Bool { lock.withLock { finishing } }
+    var canPreview: Bool {
+        lock.withLock { !finishing && !full && remaining >= 20 * 16000 - 4000 }
+    }
+    func finish() { lock.withLock { finishing = true } }
     func reserve(_ frames: Int) -> Bool {
         lock.withLock {
             guard !full, frames <= remaining else { full = true; return false }
@@ -267,21 +295,36 @@ final class WhisperChannel: AudioFeed {
     private let output: WhisperOutput
     private let consumer: Task<Void,Never>
 
-    init(_ output: WhisperOutput, failed: @escaping CaptureFailure) throws {
+    init(_ output: WhisperOutput, wantsPreview: @escaping @MainActor () -> Bool = { false }, failed: @escaping CaptureFailure) throws {
         self.output = output
         guard let fmt = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else {
             throw Issue(ui("Whisper用の音声形式を準備できません。"))
         }
         consumer = Task { [stream = input.stream, backlog] in
             var window = WhisperWindow(file: false)
+            var hasPreview = false
             do {
                 for await samples in stream {
                     backlog.consumed(samples.count)
                     try Task.checkCancellation()
-                    try await output.process(window.append(samples))
+                    let blocks = window.append(samples)
+                    if !blocks.isEmpty {
+                        try await output.process(blocks,clearingPreview:hasPreview)
+                        hasPreview = false
+                    }
+                    guard let (offset,pcm) = window.preview(), backlog.canPreview,
+                          await wantsPreview() else { continue }
+                    // A preview is optional. A failed draft must not stop recording.
+                    guard let draft = await output.decoder.preview(pcm,backlog:backlog),
+                          !backlog.isFinishing,
+                          !Task.isCancelled, !draft.isEmpty, await wantsPreview() else { continue }
+                    let text = draft.map(\.text).joined(separator:" ")
+                    await output.receive(output.name,text,false,output.timeline.map(offset),
+                                         output.timeline.map(offset+Double(pcm.count)/16000,end:true),nil)
+                    hasPreview = true
                 }
                 try Task.checkCancellation()
-                try await output.process(window.append([], finish: true))
+                try await output.process(window.append([], finish: true),clearingPreview:hasPreview)
             } catch {
                 if !Task.isCancelled { await failed(error) }
             }
@@ -299,6 +342,7 @@ final class WhisperChannel: AudioFeed {
         }
     }
     func finish(discard: Bool) async {
+        backlog.finish()
         if discard { consumer.cancel() }
         input.continuation.finish()
         await consumer.value

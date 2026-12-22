@@ -226,9 +226,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
     let failed: CaptureFailure
     let recognizer: SpeechEngine
     private let whisperPrompt: String
-    init(recognizer: SpeechEngine = .apple, whisperPrompt: String = "", _ failed: @escaping CaptureFailure) {
+    private let wantsPreview: @MainActor () -> Bool
+    init(recognizer: SpeechEngine = .apple, whisperPrompt: String = "", wantsPreview: @escaping @MainActor () -> Bool = { false }, _ failed: @escaping CaptureFailure) {
         self.recognizer = recognizer
         self.whisperPrompt = whisperPrompt
+        self.wantsPreview = wantsPreview
         self.failed = failed
     }
     func start(mode: Int, language: String, voices: VoiceGroups?, receive: Receive?,
@@ -272,7 +274,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
                 #if WHISPER
                 if let decoder {
                     let output = WhisperOutput(decoder: decoder, name: name, voices: voices, receive: receive)
-                    let pipe = try WhisperChannel(output, failed: failed)
+                    let pipe = try WhisperChannel(output, wantsPreview:wantsPreview, failed: failed)
                     pipe.echo = echo
                     pipe.meter = meter
                     channels[type] = pipe

@@ -45,6 +45,35 @@ import AVFoundation
             precondition(quotes.contains { $0.section == 1 })
             precondition(quotes.allSatisfy { quote in saved.lines.contains { $0.id == quote.id && $0.text == quote.text } })
         }
+        let queue = WhisperBacklog()
+        precondition(queue.canPreview && queue.reserve(4800) && !queue.canPreview)
+        queue.consumed(4800)
+        precondition(queue.canPreview)
+        queue.finish()
+        precondition(!queue.canPreview)
+        let previewFrame = Array(repeating:Float(0.15),count:1600)
+        var liveWindow = WhisperWindow(file:false)
+        var fileWindow = WhisperWindow(file:true)
+        var checkpoints = [Int]()
+        for step in 1...80 {
+            let chunks = liveWindow.append(previewFrame)
+            if let (offset,pcm) = liveWindow.preview() {
+                precondition(offset == 0 && pcm.count == step * previewFrame.count)
+                checkpoints.append(pcm.count)
+            }
+            precondition(liveWindow.preview() == nil)
+            precondition(fileWindow.append(previewFrame).isEmpty && fileWindow.preview() == nil)
+            if step == 80 {
+                precondition(chunks.count == 1 && chunks[0].1 == Array(repeating:Float(0.15),count:128000))
+            } else { precondition(chunks.isEmpty) }
+        }
+        precondition(checkpoints == [38400,83200])
+        _ = liveWindow.append(Array(repeating:Float(0.15),count:38400))
+        precondition(liveWindow.preview()?.0 == 8)
+        precondition(liveWindow.append([],finish:true).first?.1.count == 38400)
+        _ = liveWindow.append(Array(repeating:Float(0.15),count:35200))
+        _ = liveWindow.append(Array(repeating:Float.zero,count:3200))
+        precondition(liveWindow.preview() == nil)
         let backlog = WhisperBacklog()
         precondition(backlog.reserve(16000*19))
         backlog.consumed(16000)

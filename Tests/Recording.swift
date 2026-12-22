@@ -62,7 +62,7 @@ final class MockCapture: CaptureSession {
         precondition(s.live && sessions.count == 2)
         sessions[1].result?("マイク","発言",false,1,2,nil)
         sessions[1].final = "発言その一。"
-        precondition(!s.draft.isEmpty)
+        precondition(!s.draft.isEmpty && s.current.lines.isEmpty)
         await s.togglePause()
         precondition(s.paused && s.elapsed == 3 && s.current.lines.count == 1 && s.draft.isEmpty && s.levels.isEmpty)
         precondition(sessions[1].stopped == false)

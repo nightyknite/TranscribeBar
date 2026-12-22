@@ -110,7 +110,8 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     #endif
     var makeCapture: ((@escaping CaptureFailure) -> CaptureSession)?
     private func newSession(_ failure: @escaping CaptureFailure) -> CaptureSession {
-        makeCapture?(failure) ?? Capture(recognizer: recognizer, whisperPrompt: glossary.whisperPrompt, failure)
+        makeCapture?(failure) ?? Capture(recognizer: recognizer, whisperPrompt: glossary.whisperPrompt,
+            wantsPreview: { [weak self] in self?.live == true && self?.panel != nil }, failure)
     }
     func cancelStartup() { startup?.cancel() }
 

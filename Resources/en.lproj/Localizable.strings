@@ -170,7 +170,6 @@
 "翻訳には両言語のダウンロードが必要です。" = "Download both languages first.";
 "音声認識" = "Recognition";
 "入力に合わせて認識途中の字幕も表示します。" = "Partial captions update as you speak.";
-"発話の区切りや約8秒ごとに処理します。字幕は確定後に表示します。" = "Transcribes locally at pauses or about every eight seconds.";
 "同梱の多言語モデルで録音を区切って処理します。" = "Uses the bundled multilingual model to transcribe audio locally.";
 "辞書 " = "Dictionary · ";
 " 件  ・  話者推定 " = " entries · Speaker detection ";
@@ -508,4 +507,4 @@
 "会議名・翻訳" = "Title and translation";
 "Turboを取得" = "Get Turbo";
 "字幕は随時更新" = "Live captions";
-"字幕は発話の区切りで更新" = "Captions after each phrase";
+"長い発話は途中字幕を表示" = "Live previews for longer speech";

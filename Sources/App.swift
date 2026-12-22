@@ -697,7 +697,7 @@ struct Main: View {
                 EnginePicker(s:s).fixedSize()
                 Spacer()
                 if file == nil {
-                    Text(s.recognizer == .apple ? ui("字幕は随時更新") : ui("字幕は発話の区切りで更新"))
+                    Text(s.recognizer == .apple ? ui("字幕は随時更新") : ui("長い発話は途中字幕を表示"))
                         .font(.caption).foregroundStyle(sub).lineLimit(1)
                 }
             }
