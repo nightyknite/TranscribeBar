@@ -23,7 +23,11 @@ import Foundation
         precondition(restored.glossary(for:"en-US").apply("github") == "github")
         precondition(mixed.apply("💡チャット GPTとオープン　AIのapi") == "💡ChatGPTとOpenAIのAPI連携")
         precondition(mixed.apply("Googleミートとマイクロソフトチームズでgithubを共有") == "Google MeetとMicrosoft TeamsでGitHubを共有")
-        let unchanged = "スラックスとズームイン、RAPID、my_api、S30、バイソン、スリー"
+        precondition(mixed.apply("ノーションとフィグマ、Googleドライブ") == "NotionとFigma、Google Drive")
+        precondition(mixed.apply("ジャバ スクリプトとタイプスクリプト、ピー ディー エフ") == "JavaScriptとTypeScript、PDF")
+        precondition(mixed.apply("Java Scriptとtype script、グーグルドライブ") == "JavaScriptとTypeScript、Google Drive")
+        precondition(Glossary([Correction(from:"フィグマ",to:"デザイン")],englishTerms:true).apply("フィグマ") == "デザイン")
+        let unchanged = "スラックスとズームイン、RAPID、my_api、S30、バイソン、スリー、フィグマート、PDFs、my_notion、JavaScriptCore、ドライブ"
         precondition(Glossary(englishTerms:true).apply(unchanged) == unchanged)
         let custom = Glossary([Correction(from:"スラック",to:"ギットハブ"), Correction(from:"ミート",to:"会議")],englishTerms:true)
         precondition(custom.apply("ズームとスラックとGoogleミートとパイソン") == "ZoomとギットハブとGoogle会議とPython")

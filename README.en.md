@@ -28,9 +28,9 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 - **Whisper Small** runs locally using the bundled model. Very quiet speech may be missed.
 - To translate captions, download both languages and choose a target in **Advanced**. Captions can appear in screen shares and screenshots.
 
-With the caption window open, both Whisper models try to generate previews at about 2.4 and 5.2 seconds of continuous speech. Allow extra time for recognition. Previews cost additional processing time and may be skipped when the Mac falls behind. Wording can change until a pause or the eight-second limit triggers final recognition. Only final text is saved, summarized or translated. Audio imports skip previews.
+With the caption window open, both Whisper models try to generate previews at about 2.4 and 5.2 seconds of continuous speech. Allow extra time for recognition. Previews cost additional processing time and may be skipped when the Mac falls behind. Wording can change until a pause or the eight-second limit triggers final recognition. Only final text is saved, summarized or translated. Audio imports skip previews. Near a forced cut, Whisper also looks for pauses masked by faint low-frequency hum. It ignores digital silence around a steady tone when checking for changes in volume.
 
-For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
+For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT, フィグマ → Figma and ピー ディー エフ → PDF. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
 For Japanese speech in either **Whisper** model, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
 
@@ -76,7 +76,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.13.0/TranscribeBar.app
+open build/1.14.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

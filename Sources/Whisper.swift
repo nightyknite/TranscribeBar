@@ -47,14 +47,19 @@ actor WhisperDecoder {
     // Require several changes in two 20 ms frames so a click isn't speech.
     static func hasActivity(_ samples: [Float]) -> Bool {
         guard samples.count >= 1600 else { return false }
+        // Digital padding around a steady tone must not count as modulation.
+        // Only trim for analysis, never for decoding or timestamp calculation.
+        guard let first = samples.firstIndex(where: { $0 != 0 }),
+              let last = samples.lastIndex(where: { $0 != 0 }) else { return false }
+        let sustained = last - first + 1 >= 8000
         var activeFrames = 0
         var aboveFloor = false
         // Constant tones and steady broadband noise can pass the click test.
         // Only reject sustained, nearly flat energy. Keep short replies.
         var low = Float.infinity
         var high: Float = 0
-        for start in stride(from:0,to:samples.count,by:320) {
-            let end = min(start + 320, samples.count)
+        for start in stride(from:first,to:last+1,by:320) {
+            let end = min(start + 320, last+1)
             var changes = 0
             for i in start..<end {
                 if abs(samples[i]) > 0.002 { aboveFloor = true }
@@ -64,13 +69,13 @@ actor WhisperDecoder {
                 if changes >= 8 && aboveFloor { break }
             }
             if changes >= 8 { activeFrames += 1 }
-            if end-start == 320 && samples.count >= 8000 {
+            if end-start == 320 && sustained {
                 var energy: Float = 0
                 for i in start..<end { energy += samples[i]*samples[i] }
                 low = min(low,energy)
                 high = max(high,energy)
             }
-            if activeFrames >= 2 && aboveFloor && (samples.count < 8000 || high > 2*low) { return true }
+            if activeFrames >= 2 && aboveFloor && (!sustained || high > 2*low) { return true }
         }
         return false
     }
@@ -189,12 +194,33 @@ struct WhisperWindow {
                 // Keep short pauses on both sides of the cut. If speech is
                 // continuous, preserve the maximum block length.
                 let pause = quiet >= Self.shortPause ? scanned - quiet / 2 : recentPause
-                let boundary = pause.flatMap { $0 >= limit - Self.lookback ? $0 : nil } ?? limit
+                let boundary = pause.flatMap { $0 >= limit - Self.lookback ? $0 : nil }
+                    ?? lowFrequencyPause(before:limit) ?? limit
                 chunks.append(take(boundary))
             }
         }
         if finish && !pending.isEmpty { chunks.append(take(pending.count)) }
         return chunks
+    }
+
+    // A faint hum can mask a pause from the peak detector. Only use this
+    // fallback at the hard limit, so it cannot end a quiet utterance early.
+    private func lowFrequencyPause(before limit:Int) -> Int? {
+        var length = 0
+        for end in stride(from:limit,to:limit-Self.lookback,by:-Self.frameSize) {
+            let start = end-Self.frameSize
+            let quietFrame = (start..<end).allSatisfy { i in
+                abs(pending[i]) <= 0.012 && abs(pending[i]-pending[i-4]) <= 0.0012
+            }
+            if quietFrame {
+                length += Self.frameSize
+            } else if length >= Self.shortPause {
+                return end + length/2
+            } else {
+                length = 0
+            }
+        }
+        return length >= Self.shortPause && length < Self.lookback ? limit-length/2 : nil
     }
 
     // Read the current prefix without moving the final transcription boundary.

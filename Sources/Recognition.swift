@@ -37,6 +37,11 @@ struct Glossary {
         ("Google Meet", ["Google ミート", "グーグル ミート", "グーグル Meet"]),
         ("Microsoft Teams", ["Microsoft チームズ", "マイクロソフト チームズ", "マイクロソフト Teams"]),
         ("Visual Studio Code", ["ビジュアル スタジオ コード"]),
+        ("Notion", ["ノーション"]), ("Figma", ["フィグマ"]),
+        ("Google Drive", ["Google ドライブ", "グーグル ドライブ", "グーグル Drive"]),
+        ("JavaScript", ["Java Script", "ジャバ スクリプト"]),
+        ("TypeScript", ["Type Script", "タイプ スクリプト"]),
+        ("PDF", ["ピー ディー エフ"]),
         ("Docker", ["ドッカー"]), ("Python", ["パイソン"]),
         ("API", ["エー ピー アイ"]), ("AWS", ["エー ダブリュー エス"]),
         ("S3", ["エス スリー"]), ("CSV", ["シー エス ブイ"])

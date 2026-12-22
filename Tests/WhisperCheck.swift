@@ -14,6 +14,12 @@ import AVFoundation
         return row[b.count]
     }
     @MainActor static func main() async throws {
+        let mode = Array(CommandLine.arguments.dropFirst())
+        guard mode.isEmpty || mode == ["--whisper-only"] || mode == ["--summary-only"] else {
+            throw Issue("Usage: check [--whisper-only | --summary-only]")
+        }
+        let whisperOnly = mode == ["--whisper-only"]
+        let summaryOnly = mode == ["--summary-only"]
         let root = URL.currentDirectory().appending(path: "build")
         let clips = [
             ("whisper/sample","次回の会議は火曜日に決定しました。月曜日までに資料を作成します。"),
@@ -32,6 +38,18 @@ import AVFoundation
         store.options = RecognitionOptions(UserDefaults(suiteName:UUID().uuidString)!)
         precondition(store.recognizer == .apple)
         store.recognizer = .whisper
+        if whisperOnly { store.ai.available = { false } }
+        if summaryOnly && !store.aiAvailable { throw Issue("Apple Intelligence unavailable") }
+        let summarize = store.ai.summarize
+        store.ai.summarize = { mode, previous, lines in
+            do { return try await summarize(mode, previous, lines) }
+            catch {
+                let cause = error as NSError
+                let message = "Summary failed: \(type(of:error)) (\(cause.domain) \(cause.code))\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                throw error
+            }
+        }
         await store.start("Whisperテスト",file:root.appending(path:clips[0].0 + ".aiff"))
         for _ in 0..<900 where store.busy || store.summarizing { try await Task.sleep(for:.milliseconds(100)) }
         await store.flush()
@@ -40,11 +58,15 @@ import AVFoundation
         print("Saved transcript", saved.transcript, saved.summary)
         precondition(saved.speech.count == 2 && saved.speech.first?.kind == .decision && saved.open.count == 1)
         precondition(saved.speech[1].seconds > saved.speech[0].seconds)
-        if store.aiAvailable {
+        if summaryOnly || store.aiAvailable {
             guard let quotes = saved.summaryQuotes, !quotes.isEmpty else { throw Issue(store.summaryProblem?.message ?? "Missing quotes") }
             precondition(quotes.contains { $0.section == 1 })
             precondition(quotes.allSatisfy { quote in saved.lines.contains { $0.id == quote.id && $0.text == quote.text } })
+            print("Summary quotes verified")
+        } else {
+            print(whisperOnly ? "Whisper only: AI and Apple Speech disabled" : "Apple Intelligence unavailable; summary not tested")
         }
+        if summaryOnly { return }
         let queue = WhisperBacklog()
         precondition(queue.canPreview && queue.reserve(4800) && !queue.canPreview)
         queue.consumed(4800)
@@ -141,6 +163,25 @@ import AVFoundation
             seed = seed &* 1664525 &+ 1013904223
             return (Float(seed)/Float(UInt32.max)-0.5)*0.03
         }
+        let padding = [Float](repeating:0,count:4731)
+        for steady in [tone,noise] {
+            for padded in [steady+padding, padding+steady, padding+steady+padding] {
+                precondition(!WhisperDecoder.hasActivity(padded))
+            }
+        }
+        // A low-frequency bed must not force a split inside the next word.
+        for seconds in [8,24] {
+            let gap = seconds * 16000 - 9600
+            var input = [Float](repeating:0.1,count:seconds*16000+8000)
+            for i in gap..<(gap+3200) {
+                input[i] = Float(0.008 * sin(Double(i) * 2 * Double.pi * 60 / 16000))
+            }
+            var window = WhisperWindow(file:seconds == 24)
+            let blocks = window.append(input,finish:true)
+            precondition(blocks.count == 2 && blocks.flatMap { $0.1 } == input)
+            precondition(abs(blocks[0].1.count - gap - 1600) <= 320)
+            precondition(blocks[1].0 == Double(blocks[0].1.count)/16000)
+        }
         let offset = [Float](repeating:0.004,count:32000)
         let quiet = try fixture(clips[0].0).map { $0 * 0.025 }
         for (name, audio) in [("tone",tone),("noise",noise),("click",click),("hum",hum),("offset",offset),("quiet speech",quiet)] {
@@ -214,7 +255,7 @@ import AVFoundation
                 precondition(!terms.contains(where: { result.localizedCaseInsensitiveContains($0) }))
             }
         }
-        for engine in [SpeechEngine.whisper, .apple] {
+        for engine in (whisperOnly ? [SpeechEngine.whisper] : [.whisper, .apple]) {
             var total = 0, distance = 0
             for (name,expected) in clips {
                 let url = root.appending(path: name + ".aiff")
