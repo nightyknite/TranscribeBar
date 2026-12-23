@@ -50,7 +50,7 @@ TranscribeBar retries a locked history write once, in order. If the warning pers
 
 Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
 
-Meeting notes can replace an earlier decision with an explicit correction or show a withdrawal under highlights. The same field must be named and the previous quote must be unambiguous. Vague references and changes in wording may leave earlier decisions in the notes. The original transcript and its labels are preserved. Regenerate notes to apply this to an older meeting.
+Meeting notes can replace an earlier decision with an explicit correction or show a withdrawal under highlights. For example, “We moved the launch date to Friday” can replace a prior date. Conditional statements such as “We decided to launch once approved” are excluded from decisions. The same field must be named and the previous quote must be unambiguous. Vague references and changes in wording may leave earlier decisions in the notes. The original transcript and its labels are preserved. Regenerate notes to apply this to an older meeting.
 
 Choose **Settings → AI and titles** to use Apple Intelligence or a local Ollama model. AI is optional for transcription. Check decisions, owners and deadlines against the original discussion.
 
@@ -76,7 +76,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.14.0/TranscribeBar.app
+open build/1.15.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

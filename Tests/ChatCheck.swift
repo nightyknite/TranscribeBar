@@ -136,10 +136,13 @@ import FoundationModels
             precondition(summary.quotes?.allSatisfy { quote in Meeting.example.lines.contains { $0.text == quote.text } } == true)
             print("Sample summary:", summary.text)
             let old = Line(source:"マイク",seconds:1,text:"公開日は火曜に決定しました。")
-            let update = Line(source:"PC音声",seconds:72,text:"公開日は金曜に変更しました。")
+            let update = Line(source:"PC音声",seconds:72,text:"公開日を金曜に変更しました。")
             let initial = try await ai.summarize(.meeting,.init(),[old])
-            let revised = try await ai.summarize(.meeting,initial,[update])
-            precondition(revised.quotes?.map(\.id) == [update.id] && !revised.text.contains("火曜"))
+            let conditional = Line(source:"PC音声",seconds:60,text:"公開日は承認が下りれば木曜に変更します。")
+            let pending = try await ai.summarize(.meeting,initial,[conditional])
+            precondition(pending.quotes?.filter { $0.section == 1 }.map(\.id) == [old.id])
+            let revised = try await ai.summarize(.meeting,pending,[update])
+            precondition(revised.quotes?.map(\.id) == [update.id] && revised.quotes?.first?.section == 1 && !revised.text.contains("火曜"))
             print("Incremental correction:",revised.text)
         }
     }

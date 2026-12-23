@@ -27,11 +27,17 @@ enum Kind: String, CaseIterable, Codable {
     static func explicitDecision(_ text: String) -> Bool {
         let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isUncertain(t), !t.contains("不合意"), !t.contains("不決定"),
-              t.range(of: #"\b(?:we|the team) (?:have |has )?(?:agreed|decided) (?:to|on) (?:possibly|consider|discuss whether)\b"#,options:.regularExpression) == nil else { return false }
+              t.range(of: #"\b(?:we|the team) (?:have |has )?(?:agreed|decided) (?:to|on) (?:possibly|consider|explore|evaluate|discuss whether|look into)\b"#,options:.regularExpression) == nil else { return false }
         return t.range(of: #"(決定|確定|合意)(しました|します|した|です|となりました|となった)?[。！!\.\s]*$|決まりました[。！!\s]*$|^(we|the team) (have |has )?(agreed to|agreed on|decided to|decided on) "#, options:.regularExpression) != nil
     }
+    static func conditionalChange(_ t: String) -> Bool {
+        if t.range(of: #"(?:承認|許可|合意|確認|決裁)(?:が|を)?(?:下り|おり|取れ|得られ|でき|通っ|され|し|出)(?:れば|たら|次第)|(?:承認|許可|決裁)が(?:下りる|おりる|出る)ことを条件に|(?:通れば|認められれば|次第で)"#,options:.regularExpression) != nil { return true }
+        return t.range(of: #"\b(?:if|once|when|after) (?:we get approval|approved|confirmed|authorized|approval is granted)\b|\bconditional on\b"#,options:.regularExpression) != nil
+    }
     static func isUncertain(_ t: String) -> Bool {
-        ["?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
+        // A deadline for making a decision is not a decision on the outcome.
+        if conditionalChange(t) || t.range(of: #"までに[^。！？]*?(?:決定|確定|合意)(?:します|する)[。！!\s]*$|\b(?:proposed|unconfirmed|tentatively|assuming)\b"#,options:.regularExpression) != nil { return true }
+        return ["仮で","仮の","仮案","ほぼ確定","ほぼ決定","内定段階","承認待ち","調整中","?","？","未定","未確定","未決","まだ","未合意","ない","ません","保留","見送り","撤回","取り消",
                 "予定","提案","検討","候補","ましょう","かもしれ","場合","なら","仮に","でしたら","したら","されたら","できたら","であれば",
                 "要確認","仮決定","仮合意","暫定","仮確定","不確定","未承認","条件付き",
                 "取消","白紙","一旦","いったん"," not ","never ","pending","tentative",

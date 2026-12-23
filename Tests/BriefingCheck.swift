@@ -106,6 +106,47 @@ import Foundation
         precondition(updated.map(\.id) == [moved.id] && updated.first?.section == 1)
         let result = LocalSummary.evidence(english,previous:[],topic:0,followUp:0)
         precondition(result.map(\.id) == [english[1].id] && result.first?.section == 0)
+        let corrections = [
+            (start,"公開日を木曜に変更しました。",1),
+            (start,"訂正します。公開日は金曜に決定しました。",1),
+            (start,"公開日は金曜に変更となりました。",1),
+            (start,"公開日は火曜ではなく金曜に決定しました。",1),
+            (start,"公開日を延期します。",0),
+            (start,"公開日を取り消します。",0),
+            (english[0],"The launch date was moved to Friday.",1),
+            (english[0],"We moved the launch date to Friday.",1),
+            (english[0],"Correction: the launch date is confirmed for Friday.",1)
+        ]
+        for (old,text,section) in corrections {
+            let newer = speech(40,text)
+            let prior = LocalSummary.evidence([old,other],previous:[],topic:0,followUp:0)
+            let next = LocalSummary.evidence([newer],previous:prior,topic:1,followUp:1)
+            precondition(next.count == 2 && next.contains { $0.id == other.id },text)
+            precondition(next.contains { $0.id == newer.id && $0.text == text && $0.section == section },text)
+            let together = LocalSummary.evidence([old,other,newer],previous:[],topic:3,followUp:3)
+            precondition(together.map(\.id) == next.map(\.id),text)
+        }
+        let uncertain = ["公開日は仮で金曜に決定しました。","公開日は承認が下りれば金曜に変更します。",
+                         "公開日は来週までに決定します。","公開日は金曜にほぼ確定です。",
+                         "公開日を木曜に変更しましたか？","公開日を延期しません。",
+                         "We agreed to explore Friday.","We decided to launch once approved.",
+                         "We moved the launch date to Friday if approved.",
+                         "The launch date is confirmed for Friday pending approval."]
+        let preserved = LocalSummary.evidence([start,english[0]],previous:[],topic:0,followUp:0)
+        for text in uncertain {
+            let next = LocalSummary.evidence([speech(40,text)],previous:preserved,topic:1,followUp:0)
+            precondition(next.filter { $0.section == 1 }.map(\.id) == preserved.map(\.id),text)
+        }
+        precondition(Kind.explicitDecision("金曜までに提出することで合意しました。"))
+        for (old,option,newer) in [(start,uncertain[1],correction),(english[0],uncertain[8],moved)] {
+            let proposal = speech((old.seconds + newer.seconds)/2,option)
+            let prior = LocalSummary.evidence([old,proposal,other],previous:[],topic:2,followUp:0)
+            precondition(prior.contains { $0.id == proposal.id && $0.section == 0 })
+            let next = LocalSummary.evidence([newer],previous:prior,topic:0,followUp:0)
+            precondition(next.map(\.id) == [other.id,newer.id])
+        }
+        let ambiguous = LocalSummary.evidence(owners + [speech(4,"担当を鈴木さんに変更しました。")],previous:[],topic:0,followUp:0)
+        precondition(owners.allSatisfy { owner in ambiguous.contains { $0.id == owner.id } })
         print("Japanese and English commitments, corrections, withdrawal and unrelated decisions OK")
         let long = Line(source:"録音",seconds:17,text:String(repeating:"音",count:3000))
         let chunks = LocalSummary.chunks([long][...])

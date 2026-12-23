@@ -90,34 +90,42 @@ enum LocalSummary {
     // Only supersede a decision when the speaker names the same field.
     // Unqualified corrections like "cancel that" may refer to a different topic.
     private enum Revision {
-        case confirmed, corrected, withdrawn
+        case confirmed, corrected, withdrawn, conditional
     }
 
     private static func revision(_ raw: String) -> (String,Revision)? {
         let t = raw.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
         guard !t.contains("?"), !t.contains("？") else { return nil }
-        let jp = t.replacingOccurrences(of:#"^(?:訂正します|訂正|修正)[、,:： ]+"#,with:"",options:.regularExpression)
-        if let field = jp.range(of:#"^[^は。、！？]{0,30}(?:開始日|開催日|公開日|発売日|納期|締切日?|締め切り|日程|担当者?|予算|期限|日時|会場)(?=は|の決定[はを])"#,options:.regularExpression) {
+        let jp = t.replacingOccurrences(of:#"^(?:訂正します|訂正|修正します|修正)[。、,:：　 ]+"#,with:"",options:.regularExpression)
+        if let field = jp.range(of:#"^[^は。、！？]{0,30}(?:開始日|開催日|公開日|発売日|納期|締切日?|締め切り|日程|担当者?|予算|期限|日時|会場)(?=は|を|の決定[はを])"#,options:.regularExpression) {
             let key = String(jp[field])
             let rest = String(jp[field.upperBound...])
-            if rest.range(of:#"^(?:は|の決定[はを])(?:撤回|取り消し|取消|白紙|保留|未定|延期|中止|キャンセル)(?:します|しました|です|に戻します|となりました)?[。！!]*$|^の決定[はを]取り消し(?:ます|ました)[。！!]*$"#,options:.regularExpression) != nil {
+            if rest.range(of:#"^(?:は|を|の決定[はを])(?:撤回|取り消し|取消|白紙|保留|未定|延期|中止|キャンセル)(?:します|しました|です|に戻します|となりました)?[。！!]*$|^(?:は|を|の決定[はを])取り消し(?:ます|ました)[。！!]*$"#,options:.regularExpression) != nil {
                 return (key,.withdrawn)
             }
-            let changed = rest.range(of:#"^は[^。！？]+に(?:変更|訂正)(?:します|しました)[。！!]*$"#,options:.regularExpression) != nil
-            if rest.hasPrefix("は"), Kind.explicitDecision(jp) || (changed && !Kind.isUncertain(jp)) {
-                return (key,changed || jp != t ? .corrected : .confirmed)
+            let changed = rest.range(of:#"^[はを][^。！？]+に(?:変更|訂正)(?:します|しました|となりました|になりました)[。！!]*$"#,options:.regularExpression) != nil
+            if changed && Kind.conditionalChange(jp) { return (key,.conditional) }
+            if (rest.hasPrefix("は") && Kind.explicitDecision(jp)) || (changed && !Kind.isUncertain(jp)) {
+                return (key,changed || jp != t || rest.contains("ではなく") ? .corrected : .confirmed)
             }
         }
-        if let field = t.range(of:#"^(?:the )?(?:[a-z0-9-]+ ){0,3}(?:date|deadline|owner|budget|venue) "#,options:.regularExpression) {
-            let key = String(t[field]).replacingOccurrences(of:"^the ",with:"",options:.regularExpression)
-            let rest = String(t[field.upperBound...])
-            if rest.range(of:#"^(?:is|was|has been) (?:cancelled|canceled|withdrawn|postponed|on hold|undecided)[.!]*$"#,options:.regularExpression) != nil {
-                return (key,.withdrawn)
-            }
-            if rest.range(of:#"^(?:is (?:now )?confirmed (?:for|as|at)|has been (?:moved|changed) to) [^.!?]+[.!]?$"#,options:.regularExpression) != nil,
-               !Kind.isUncertain(t) {
-                return (key,rest.hasPrefix("is confirmed") ? .confirmed : .corrected)
-            }
+        guard t.first?.isASCII == true else { return nil }
+        let en = t.replacingOccurrences(of:#"^correction[,:. ]+"#,with:"",options:.regularExpression)
+        let active = en.range(of:#"^(?:we|the team) (?:have |has )?(?:moved|changed) "#,options:.regularExpression)
+        let target = active.map { String(en[$0.upperBound...]) } ?? en
+        guard let field = target.range(of:#"^(?:the )?(?:[a-z0-9-]+ ){0,3}(?:date|deadline|owner|budget|venue) "#,options:.regularExpression) else { return nil }
+        let key = String(target[field]).replacingOccurrences(of:"^the ",with:"",options:.regularExpression)
+        let rest = String(target[field.upperBound...])
+        if active == nil, rest.range(of:#"^(?:is|was|has been) (?:cancelled|canceled|withdrawn|postponed|on hold|undecided)[.!]*$"#,options:.regularExpression) != nil {
+            return (key,.withdrawn)
+        }
+        let pattern = active == nil
+            ? #"^(?:is (?:now )?confirmed (?:for|as|at)|(?:was|has been) (?:moved|changed) to) [^.!?]+[.!]?$"#
+            : #"^to [^.!?]+[.!]?$"#
+        if rest.range(of:pattern,options:.regularExpression) != nil {
+            if Kind.conditionalChange(t) { return (key,.conditional) }
+            guard !Kind.isUncertain(t) else { return nil }
+            return (key,en == t && rest.hasPrefix("is confirmed") ? .confirmed : .corrected)
         }
         return nil
     }
@@ -130,9 +138,20 @@ enum LocalSummary {
             quotes.append(SummaryQuote(id:line.id, section:section, seconds:line.seconds, text:text))
         }
         for (i,line) in lines.enumerated() where line.isSpeech {
-            if let (key,change) = revision(line.text) {
-                let matches = quotes.filter { $0.section != 2 && revision($0.text)?.0 == key }
+            if let (key,change) = revision(line.text), change != .conditional {
+                // A conditional option can be a highlight, but never competes
+                // with a confirmed decision when matching a later correction.
+                var matches = [SummaryQuote]()
+                var options = [SummaryQuote]()
+                for quote in quotes {
+                    guard let (field,state) = revision(quote.text), field == key else { continue }
+                    if state == .conditional { options.append(quote) }
+                    else if quote.section != 2 { matches.append(quote) }
+                }
                 guard !matches.contains(where:{ $0.seconds > line.seconds }) else { continue }
+                if matches.count <= 1, options.count == 1, let option = options.first, option.seconds <= line.seconds {
+                    quotes.removeAll { $0.id == option.id }
+                }
                 // Two assignments may coexist. Only a correction or withdrawal
                 // replaces a prior confirmation, and only with a unique target.
                 if matches.count == 1, let old = matches.first, change != .confirmed || old.section == 0 {
