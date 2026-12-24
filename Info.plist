@@ -6,8 +6,8 @@
 <key>CFBundleLocalizations</key><array><string>ja</string><string>en</string></array>
 <key>CFBundleName</key><string>TranscribeBar</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.18.0</string>
-<key>CFBundleVersion</key><string>36</string>
+<key>CFBundleShortVersionString</key><string>1.19.0</string>
+<key>CFBundleVersion</key><string>37</string>
 <key>CFBundleIconFile</key><string>TranscribeBar.icns</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSMicrophoneUsageDescription</key><string>自分の発言や対面会議をこのMacで文字起こしします。</string>

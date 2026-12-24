@@ -29,6 +29,23 @@ enum LocalSummary {
         var quotes: [SummaryQuote]?
     }
 
+    // Match whole utterances only. A greeting followed by a commitment, or
+    // a question about a specific topic, still carries meeting information.
+    private static let routinePhrases: Set<String> = [
+        "おはようございます","こんにちは","お疲れ様です","お疲れ様でした","よろしくお願いします",
+        "よろしくお願いいたします","ありがとうございます","ありがとうございました","はい","以上です",
+        "聞こえますか","音声は聞こえますか","声は聞こえますか","画面は見えますか","画面が見えますか",
+        "質問はありますか","ご質問はありますか","何か質問はありますか","何かご質問はありますか",
+        "good morning","hello","thank you","thanks","ok","okay","any questions",
+        "do you have any questions","can you hear me","can you see my screen"
+    ]
+    private static let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:"。！？!.?"))
+    private static func isCandidate(_ line:Line) -> Bool {
+        guard line.isSpeech else { return false }
+        let key = line.text.trimmingCharacters(in:edges).lowercased()
+        return !key.isEmpty && !routinePhrases.contains(key)
+    }
+
     // Only IDs selected from this batch can enter meeting minutes. Never copy
     // generated prose, speaker inference, notes or previous model claims into it.
     static func generate(_ template: SummaryTemplate, previous: Result, lines: [Line], ollama: Ollama? = nil) async throws -> Result {
@@ -43,7 +60,7 @@ enum LocalSummary {
         var quotes = previous.quotes ?? []
         var group = [Line]()
         var length = 0
-        for line in lines where line.isSpeech && !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        for line in lines where isCandidate(line) {
             let cost = line.text.prefix(850).count + 12
             if !group.isEmpty && length + cost > 1050 {
                 quotes = try await select(group, previous:quotes, ollama:ollama)
@@ -137,7 +154,7 @@ enum LocalSummary {
             guard !text.isEmpty, !quotes.contains(where:{ $0.id == line.id || $0.text == text }) else { return }
             quotes.append(SummaryQuote(id:line.id, section:section, seconds:line.seconds, text:text))
         }
-        for (i,line) in lines.enumerated() where line.isSpeech {
+        for (i,line) in lines.enumerated() where isCandidate(line) {
             if let (key,change) = revision(line.text), change != .conditional {
                 // A conditional option can be a highlight, but never competes
                 // with a confirmed decision when matching a later correction.

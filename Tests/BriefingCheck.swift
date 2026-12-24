@@ -59,6 +59,21 @@ import Foundation
         for topic in [0, -1, 999] {
             precondition(LocalSummary.evidence([greeting],previous:[],topic:topic,followUp:0).isEmpty)
         }
+        let routine = ["おはようございます。","よろしくお願いします。","ありがとうございます。","はい。",
+                       "質問はありますか？","聞こえますか？","画面は見えますか？","以上です。",
+                       "Thank you.","OK.","Any questions?","Can you hear me?"]
+        for text in routine {
+            let line = Line(source:"マイク",seconds:0,text:text)
+            for topic in [0,1] {
+                precondition(LocalSummary.evidence([line],previous:[],topic:topic,followUp:1).isEmpty,text)
+            }
+        }
+        for text in ["納期はいつですか？","質問は顧客から来ていますか？","はい、明日までに共有します。",
+                     "Can you send the slides?","Any questions about the budget?"] {
+            let line = Line(source:"PC音声",seconds:1,text:text)
+            let result = LocalSummary.evidence([greeting,line],previous:[],topic:2,followUp:0)
+            precondition(result.map(\.id) == [line.id],text)
+        }
         let confirmed = Line(source:"PC音声",seconds:76,text:"開始日は来週火曜に決定しました。")
         let records = pending.map { Line(source:"マイク",seconds:1,text:$0) } + [
             confirmed, Line(source:"メモ",seconds:1,text:"佐藤さんに決定しました。"),

@@ -46,6 +46,7 @@ private final class SimulatedInput: CaptureSession {
             let saved = Store(path:path,defaults:defaults).current
             let decisions = saved.summaryQuotes?.filter { $0.section == 1 }.map(\.text)
             precondition(decisions == [sample[0],sample[12]])
+            precondition(!saved.summary.contains("質問はありますか") && !saved.summary.contains("ありがとうございます"))
             precondition(saved.lines.count == 18 && saved.lines[11].seconds == 32)
             print("Apple Intelligence retained budget and updated release date",saved.summary)
             return

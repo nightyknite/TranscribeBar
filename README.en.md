@@ -30,7 +30,7 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 
 With the caption window open, both Whisper models try to generate previews at about 2.4 and 5.2 seconds of continuous speech. Allow extra time for recognition. Previews cost additional processing time and may be skipped when the Mac falls behind. Wording can change until a pause or the eight-second limit triggers final recognition. Only final text is saved, summarized or translated. Audio imports skip previews. Near a forced cut, Whisper also looks for pauses masked by faint low-frequency hum. It ignores digital silence around a steady tone when checking for changes in volume.
 
-For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT, フィグマ → Figma and ピー ディー エフ → PDF. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
+For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT, フィグマ → Figma and ピー ディー エフ → PDF. Full-width letters and spaced abbreviations such as ＡＰＩ and P D F are supported. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
 For Japanese speech in either **Whisper** model, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
 
@@ -50,7 +50,7 @@ TranscribeBar retries a locked history write once, in order. If the warning pers
 
 During recording, TranscribeBar keeps one earlier summary in memory to avoid reprocessing the entire meeting when recent speech arrives out of order. Editing an earlier transcript or changing the template rebuilds the summary.
 
-Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
+Open **Summary** to see highlights and **Ask about this meeting** to check a detail. The meeting notes format quotes the original speech and links to timestamps. Excerpts keep their original language. Standalone greetings and routine checks such as “Can you hear me?” are omitted from meeting notes and kept in the transcript. Other summary templates and chat request responses in the interface language. Existing records are not rewritten when you switch languages.
 
 Meeting notes can replace an earlier decision with an explicit correction or show a withdrawal under highlights. For example, “We moved the launch date to Friday” can replace a prior date. Conditional statements such as “We decided to launch once approved” are excluded from decisions. The same field must be named and the previous quote must be unambiguous. Vague references and changes in wording may leave earlier decisions in the notes. The original transcript and its labels are preserved. Regenerate notes to apply this to an older meeting.
 
@@ -80,7 +80,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.18.0/TranscribeBar.app
+open build/1.19.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

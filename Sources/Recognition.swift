@@ -32,7 +32,7 @@ struct Glossary {
     // Spaces mark optional breaks between tokens in the recognizer's output.
     private static let terms: [(name:String, variants:[String])] = [
         ("Zoom", ["ズーム"]), ("Slack", ["スラック"]), ("GitHub", ["Git Hub", "ギット ハブ"]),
-        ("ChatGPT", ["Chat GPT", "チャット GPT", "チャット ジーピーティー"]),
+        ("ChatGPT", ["Chat G P T", "チャット G P T", "チャット ジーピーティー"]),
         ("OpenAI", ["Open AI", "オープン AI", "オープン エーアイ"]),
         ("Google Meet", ["Google ミート", "グーグル ミート", "グーグル Meet"]),
         ("Microsoft Teams", ["Microsoft チームズ", "マイクロソフト チームズ", "マイクロソフト Teams"]),
@@ -41,10 +41,10 @@ struct Glossary {
         ("Google Drive", ["Google ドライブ", "グーグル ドライブ", "グーグル Drive"]),
         ("JavaScript", ["Java Script", "ジャバ スクリプト"]),
         ("TypeScript", ["Type Script", "タイプ スクリプト"]),
-        ("PDF", ["ピー ディー エフ"]),
+        ("PDF", ["P D F", "ピー ディー エフ"]),
         ("Docker", ["ドッカー"]), ("Python", ["パイソン"]),
-        ("API", ["エー ピー アイ"]), ("AWS", ["エー ダブリュー エス"]),
-        ("S3", ["エス スリー"]), ("CSV", ["シー エス ブイ"])
+        ("API", ["A P I", "エー ピー アイ"]), ("AWS", ["A W S", "エー ダブリュー エス"]),
+        ("S3", ["エス スリー"]), ("CSV", ["C S V", "シー エス ブイ"])
     ]
     private static let termPattern: NSRegularExpression = {
         let groups = terms.map { term in
@@ -74,9 +74,22 @@ struct Glossary {
         pattern = expressions.isEmpty ? nil : try? NSRegularExpression(pattern:expressions.joined(separator:"|"),options:.caseInsensitive)
         values = replacements
     }
+    // Only fold full-width ASCII in the built-in matcher. Each replacement
+    // occupies one UTF-16 unit, so ranges still refer to the original text.
+    private static func matchingText(_ input:String) -> String {
+        guard input.unicodeScalars.contains(where:{ (0xFF01...0xFF5E).contains($0.value) }) else { return input }
+        var folded = String.UnicodeScalarView()
+        for scalar in input.unicodeScalars {
+            let value = scalar.value
+            folded.append((0xFF01...0xFF5E).contains(value) ? UnicodeScalar(value - 0xFEE0)! : scalar)
+        }
+        return String(folded)
+    }
+
     func apply(_ raw:String) -> String {
         guard pattern != nil || englishTerms else { return raw }
         let input = raw.precomposedStringWithCanonicalMapping
+        let matching = englishTerms ? Self.matchingText(input) : input
         let text = input as NSString
         let output = NSMutableString(string:input)
         let range = NSRange(location:0,length:text.length)
@@ -85,7 +98,7 @@ struct Glossary {
         func correctGap(_ start:Int, _ end:Int) {
             guard englishTerms, start < end else { return }
             let gap = NSRange(location:start,length:end-start)
-            for match in Self.termPattern.matches(in:input,options:.withTransparentBounds,range:gap).reversed() {
+            for match in Self.termPattern.matches(in:matching,options:.withTransparentBounds,range:gap).reversed() {
                 if let index = Self.terms.indices.first(where:{ match.range(at:$0+1).location != NSNotFound }) {
                     output.replaceCharacters(in:match.range,with:Self.terms[index].name)
                 }

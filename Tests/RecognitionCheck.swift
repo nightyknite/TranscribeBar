@@ -27,6 +27,14 @@ import Foundation
         precondition(mixed.apply("ジャバ スクリプトとタイプスクリプト、ピー ディー エフ") == "JavaScriptとTypeScript、PDF")
         precondition(mixed.apply("Java Scriptとtype script、グーグルドライブ") == "JavaScriptとTypeScript、Google Drive")
         precondition(Glossary([Correction(from:"フィグマ",to:"デザイン")],englishTerms:true).apply("フィグマ") == "デザイン")
+        let widths = Glossary(englishTerms:true)
+        let spellings = "ＡＰＩ、Ｐ Ｄ Ｆ、ＣＳＶ、Ａ Ｗ Ｓ、Ｇｉｔ Ｈｕｂ、Ｏｐｅｎ ＡＩ、チャット Ｇ Ｐ Ｔ、ｓ３、P D F、C S V、a p i、A W S"
+        precondition(widths.apply(spellings) == "API、PDF、CSV、AWS、GitHub、OpenAI、ChatGPT、S3、PDF、CSV、API、AWS")
+        precondition(Glossary().apply(spellings) == spellings)
+        let customWidth = Glossary([Correction(from:"ＡＰＩ",to:"社内API")],englishTerms:true)
+        precondition(customWidth.apply("💡ＡＰＩとＰＤＦ（３件）") == "💡社内APIとPDF（３件）")
+        let identifiers = "ＸＡＰＩ、ＡＰＩ２、my＿API、ＰＤＦｓ、A P I_test、P D\nF、￥１２３"
+        precondition(widths.apply(identifiers) == identifiers)
         let unchanged = "スラックスとズームイン、RAPID、my_api、S30、バイソン、スリー、フィグマート、PDFs、my_notion、JavaScriptCore、ドライブ"
         precondition(Glossary(englishTerms:true).apply(unchanged) == unchanged)
         let custom = Glossary([Correction(from:"スラック",to:"ギットハブ"), Correction(from:"ミート",to:"会議")],englishTerms:true)
