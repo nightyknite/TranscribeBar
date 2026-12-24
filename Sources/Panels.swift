@@ -137,7 +137,11 @@ struct Mini: View {
                 HStack(spacing:6) {
                     Circle().fill(s.paused ? .orange : .red).frame(width:9,height:9)
                     RecordingTime(s:s).font(.headline.monospacedDigit())
-                    if s.live { Meters(s:s,bars:4) }
+                    if s.paused {
+                        Text(ui("一時停止中")).font(.callout.bold()).foregroundStyle(.orange).fixedSize()
+                    } else {
+                        Meters(s:s,bars:4)
+                    }
                     Spacer()
                     Button { s.overlay() } label: {
                         Image(systemName:s.panel == nil ? "captions.bubble" : "captions.bubble.fill")
@@ -150,7 +154,7 @@ struct Mini: View {
                     Button { Task { await s.stop() } } label: {
                         Label(ui("終了"),systemImage:"stop.fill").fixedSize().padding(.horizontal,9).frame(height:28)
                             .background(Color(red:0.78,green:0.18,blue:0.2),in:Capsule())
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).accessibilityLabel(ui("収録を終了"))
                     expand
                 }
             } else if s.busy {

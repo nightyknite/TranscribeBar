@@ -338,32 +338,39 @@ struct Main: View {
     }
 
     private var outputBar: some View {
-        HStack(spacing:14) {
+        let hasSpeech = s.current.hasSpeech
+        let needsSpeech = ui("発言が確定すると利用できます。メモは議事録形式で保存できます。")
+        return HStack(spacing:14) {
             Button {
                 do {
                     let text = try s.current.output(.text)
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text,forType:.string)
+                    guard NSPasteboard.general.setString(text,forType:.string) else {
+                        throw Issue(ui("コピーできませんでした"))
+                    }
                     copied = true
                     Task { try? await Task.sleep(for:.seconds(1.6)); copied = false }
                 } catch { s.error = error.localizedDescription }
             } label: {
                 Label(copied ? ui("コピー済み") : ui("文字起こしをコピー"),systemImage:copied ? "checkmark" : "doc.on.doc")
-            }
+            }.disabled(!hasSpeech).help(hasSpeech ? ui("文字起こしをコピー") : needsSpeech)
             Menu {
-                Button(ui("文字起こし（TXT）…")) { export(.text) }
+                Button(ui("文字起こし（TXT）…")) { export(.text) }.disabled(!hasSpeech)
                 Button(ui("議事録（Markdown）…")) { export(.notes) }
-                Button(ui("字幕（SRT）…")) { export(.subtitles) }
-                Button(ui("発言データ（JSON）…")) { export(.data) }
+                Button(ui("字幕（SRT）…")) { export(.subtitles) }.disabled(!hasSpeech)
+                Button(ui("発言データ（JSON）…")) { export(.data) }.disabled(!hasSpeech)
                 Divider()
                 Button(ui("議事録をコピー")) {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(s.current.markdown,forType:.string)
+                    if !NSPasteboard.general.setString(s.current.markdown,forType:.string) {
+                        s.error = ui("コピーできませんでした")
+                    }
                 }
-            } label: { Label(ui("保存"),systemImage:"square.and.arrow.down") }.fixedSize()
+            } label: { Label(ui("書き出し"),systemImage:"square.and.arrow.down") }.fixedSize()
             Spacer()
             Button(ui("外部AI用にコピー…"),systemImage:"doc.text.magnifyingglass") { exportSnapshot = s.current }
-                .help(ui("要約の依頼文と発言を確認してコピー・保存"))
+                .disabled(!hasSpeech)
+                .help(hasSpeech ? ui("要約の依頼文と発言を確認してコピー・保存") : needsSpeech)
         }.controlSize(.large).padding(.horizontal,22).padding(.vertical,14)
     }
 
@@ -420,11 +427,13 @@ struct Main: View {
                 Image(systemName: "square.and.pencil").foregroundStyle(sub)
                 TextField(ui("メモを追加"),text: $note).textFieldStyle(.plain).onSubmit(addNote)
                 Button(action: addNote) { Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(pine) }.buttonStyle(.plain)
+                    .accessibilityLabel(ui("メモを追加"))
+                    .disabled(note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
             }.padding(13).background(mist,in: RoundedRectangle(cornerRadius: 12)).padding(20)
         }
     }
     func addNote() {
-        guard !note.isEmpty else { return }
+        guard !note.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
         let t = s.recording ? s.elapsed : (s.current.lines.last?.seconds ?? 0)
         let l = Line(source: "メモ",seconds: t,text: note,kind: Kind.detect(note) ?? .note)
         s.insertLines([l],at:s.current.lines.count)

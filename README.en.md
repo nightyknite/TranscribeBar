@@ -57,8 +57,10 @@ Choose **Settings → AI and titles** to use Apple Intelligence or a local Ollam
 | Action | Result |
 | --- | --- |
 | Copy transcript | Finalized speech with timestamps and source labels |
-| Save | TXT, Markdown notes, SRT captions or JSON speech records |
+| Export | TXT, Markdown notes, SRT captions or JSON speech records |
 | Copy for AI… | Preview a prompt and JSON Lines transcript, then copy or save Markdown |
+
+Meetings are saved automatically on this Mac. Use **Export** to save a separate file. Until the first utterance is finalized, only Markdown notes can be exported or copied.
 
 Copy for AI does not send anything automatically. Check masking before sharing. Other exports contain unmasked data. JSON field names stay the same, but source labels follow the interface language.
 
@@ -76,7 +78,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.16.0/TranscribeBar.app
+open build/1.17.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

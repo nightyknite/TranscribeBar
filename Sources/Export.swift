@@ -23,6 +23,7 @@ extension Line {
 }
 
 extension Meeting {
+    var hasSpeech: Bool { lines.contains(where: \.isSpeech) }
     var speech: [Line] { lines.filter(\.isSpeech) }
 
     func filename(_ format: Output) -> String {

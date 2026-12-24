@@ -1,6 +1,6 @@
 # TranscribeBar 利用規約案
 
-macOS 版 v1.16.0 の公開前確認用です。この案によって新たな利用許諾や契約上の義務は生じません。
+macOS 版 v1.17.0 の公開前確認用です。この案によって新たな利用許諾や契約上の義務は生じません。
 
 ## 利用範囲
 
@@ -20,7 +20,7 @@ macOS 版 v1.16.0 の公開前確認用です。この案によって新たな�
 
 ## English
 
-**Draft terms for TranscribeBar v1.16.0 on macOS**
+**Draft terms for TranscribeBar v1.17.0 on macOS**
 
 This draft is for review. It creates no additional license or contractual obligations. See [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md#english). Publishing build instructions does not grant additional rights.
 

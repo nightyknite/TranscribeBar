@@ -508,3 +508,6 @@
 "Turboを取得" = "Get Turbo";
 "字幕は随時更新" = "Live captions";
 "長い発話は途中字幕を表示" = "Live previews for longer speech";
+
+"書き出し" = "Export";
+"発言が確定すると利用できます。メモは議事録形式で保存できます。" = "Available after the first finalized utterance. You can still export notes as Markdown.";
