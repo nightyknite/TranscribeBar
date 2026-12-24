@@ -49,6 +49,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
         for id in Array(summaryJobs.keys) { cancelSummary(id) }
         summaryProblems.removeAll()
         summarizedThrough.removeAll()
+        checkpoint = nil
         preferences.set(model,forKey:"localOllamaModel")
         ai = MeetingAI(ollama:model.map { Ollama($0) })
     }
@@ -173,8 +174,17 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     func cancelImport() { importJob?.cancel() }
     private var translation: TranslationSession?
     private var translationQueue: Task<Void,Never>?
+    private static let summaryInterval = 6
     private var summaryJobs = [UUID:Task<Void,Never>]()
     private var summarizedThrough = [UUID:Int]()
+    // One rollback point for the active recording. Never retain the transcript
+    // or persist this intermediate result in the meeting history.
+    private struct SummaryCheckpoint {
+        let meeting: UUID
+        let count: Int
+        let result: LocalSummary.Result
+    }
+    @ObservationIgnored private var checkpoint: SummaryCheckpoint?
     private var summaryTarget = [UUID:Int]()
     private var queuedSummary = Set<UUID>()
     var summarizing: Bool { summaryJobs[selected] != nil }
@@ -293,6 +303,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
         let id = selected
         let restart = position < (summaryTarget[id] ?? 0)
         if restart { cancelSummary(id) }
+        if let base = checkpoint, base.meeting == id, position < base.count { checkpoint = nil }
         if position < (summarizedThrough[id] ?? 0) { summarizedThrough[id] = nil }
         meetings[index].lines.insert(contentsOf:lines,at:position)
         enqueue(.insert(id,lines,at:position))
@@ -306,10 +317,14 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
         let line = meetings[i].lines[j]
         enqueue(.edit(meetings[i].id,line))
         if oldText != line.text {
+            invalidateSummary(meetings[i].id)
             meetings[i].summary = ""
             meetings[i].summaryQuotes = nil
             saveHeader(i)
-            if selected == meetings[i].id { summarize(refresh:true) }
+            if selected == meetings[i].id {
+                summaryProblems[selected] = nil
+                summarize()
+            }
         }
     }
     func setSpeaker(_ line:Line, name:String, group:Bool, includeIndividual:Bool = false) {
@@ -359,8 +374,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
     }
     func remove() {
         guard !busy else { return }
-        cancelSummary(selected)
-        summarizedThrough[selected] = nil
+        invalidateSummary(selected)
         deleteCurrent()
         if meetings.isEmpty { addMeeting(Meeting(title: ui("無題の会議"))) }
         select(meetings[0].id)
@@ -472,7 +486,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
                 let position = self.current.lines.lastIndex { $0.seconds <= time }.map { $0 + 1 } ?? 0
                 self.insertLines(lines, at:position)
                 for line in lines { self.translate(line, id, original: text) }
-                if !file && self.current.lines.count / 6 > count / 6 { self.summarize() }
+                if !file && self.current.lines.count / Self.summaryInterval > count / Self.summaryInterval { self.summarize() }
             }
         }
     }
@@ -560,6 +574,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
         await flush()
         phase = ""
         summarize()
+        checkpoint = nil
         if unnamedRecording == selected {
             unnamedRecording = nil
             scheduleTitle(selected)
@@ -619,6 +634,11 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             }
         }
     }
+    private func invalidateSummary(_ id: UUID) {
+        cancelSummary(id)
+        summarizedThrough[id] = nil
+        if checkpoint?.meeting == id { checkpoint = nil }
+    }
     private func cancelSummary(_ id: UUID) {
         summaryJobs.removeValue(forKey:id)?.cancel()
         summaryTarget[id] = nil
@@ -631,21 +651,20 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             saveHeader(index)
             return
         }
-        cancelSummary(selected)
-        summarizedThrough[selected] = nil
+        invalidateSummary(selected)
         scheduleSummary(selected,using:mode)
     }
     func summarize(refresh: Bool = false) {
         guard aiAvailable, !current.lines.isEmpty else { return }
         if refresh {
             summaryProblems[selected] = nil
-            cancelSummary(selected)
-            summarizedThrough[selected] = nil
+            invalidateSummary(selected)
         }
         scheduleSummary(selected)
     }
-    // Keep only the covered line count. If speech arrives out of order, insertLines
-    // invalidates the affected prefix. Allow an in-flight summary to finish first.
+    // A late line can invalidate the latest summary while leaving an earlier
+    // prefix intact. Continue from that prefix, keeping the displayed notes
+    // unchanged until the whole update succeeds.
     private func scheduleSummary(_ id: UUID, using requested:SummaryTemplate? = nil) {
         guard !quitting, let i = meetings.firstIndex(where:{ $0.id == id }) else { return }
         if summaryProblems[id]?.pauseAutomaticSummary == true && requested == nil { return }
@@ -654,10 +673,11 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             if target < count { queuedSummary.insert(id) }
             return
         }
-        let from = summarizedThrough[id] ?? 0
+        let fallback = summarizedThrough[id] == nil && checkpoint?.meeting == id ? checkpoint : nil
+        let from = summarizedThrough[id] ?? fallback?.count ?? 0
         guard count > from else { return }
-        let previous = from == 0 ? LocalSummary.Result() :
-            LocalSummary.Result(text:meetings[i].summary, quotes:meetings[i].summaryQuotes)
+        let previous = fallback?.result ?? (from == 0 ? LocalSummary.Result() :
+            LocalSummary.Result(text:meetings[i].summary, quotes:meetings[i].summaryQuotes))
         let mode = requested ?? meetings[i].summaryMode
         let lines = Array(meetings[i].lines.dropFirst(from))
         summaryProblems[id] = nil
@@ -672,7 +692,19 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
             }
             do {
                 try Task.checkCancellation()
-                let summary = try await ai.summarize(mode, previous, lines)
+                var base = SummaryCheckpoint(meeting:id,count:from,result:previous)
+                let summary: LocalSummary.Result
+                // Repeated late arrivals must not pin the rollback point to
+                // the start. Advance it before processing the newest six.
+                let interval = Self.summaryInterval
+                if recording && selected == id && lines.count > 2 * interval && requested == nil {
+                    let prefix = try await ai.summarize(mode, previous, Array(lines.dropLast(interval)))
+                    try Task.checkCancellation()
+                    base = SummaryCheckpoint(meeting:id,count:count-interval,result:prefix)
+                    summary = try await ai.summarize(mode, prefix, Array(lines.suffix(interval)))
+                } else {
+                    summary = try await ai.summarize(mode, previous, lines)
+                }
                 guard !Task.isCancelled, let i = meetings.firstIndex(where: { $0.id == id }) else { return }
                 // An empty selection is a valid result for new extractive minutes.
                 // Keep an existing summary if a manual regeneration found nothing.
@@ -685,6 +717,7 @@ let languages = ["ja-JP":ui("日本語"),"en-US":ui("英語"),"ko-KR":ui("韓国
                 meetings[i].summaryTemplate = mode.rawValue
                 saveHeader(i)
                 summarizedThrough[id] = count
+                if recording && selected == id && base.count > 0 { checkpoint = base }
             } catch {
                 guard !Task.isCancelled else { return }
                 summaryProblems[id] = AIProblem.describe(error)
