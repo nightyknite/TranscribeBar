@@ -40,10 +40,15 @@ class AudioFeed {
     var meter: (@MainActor (String,Double)->Void)?
     private var peak = 0.0
     private var frames = 0
-    private func measure(_ pcm: AVAudioPCMBuffer) {
+    private var lastDisplay: (bars:Int, percent:Int)?
+    private let reuseOutput: Bool
+    private var scratch: AVAudioPCMBuffer?
+    private func measure(_ pcm: AVAudioPCMBuffer, peakHint: Float?) {
         guard let meter else { return }
         let n = Int(pcm.frameLength)
-        if let samples = pcm.int16ChannelData?[0] {
+        if let peakHint {
+            peak = max(peak,Double(peakHint))
+        } else if let samples = pcm.int16ChannelData?[0] {
             for i in 0..<n { peak = max(peak,abs(Double(samples[i]))/32768) }
         } else if let samples = pcm.floatChannelData?[0] {
             for i in 0..<n { peak = max(peak,abs(Double(samples[i]))) }
@@ -51,12 +56,20 @@ class AudioFeed {
         frames += n
         if Double(frames) >= format.sampleRate * 0.1 {
             let value = min(1,max(0,1+log10(max(peak,0.001))/3))
-            Task { @MainActor [name] in meter(name,value) }
             frames = 0
             peak = 0
+            // Eight bars also cover the mini panel's four bars. Preserve
+            // accessibility percentage changes and the initial silent reading.
+            let display = (bars:Int(ceil(value*8)), percent:Int(value*100))
+            if let lastDisplay, lastDisplay == display { return }
+            lastDisplay = display
+            Task { @MainActor [name] in meter(name,value) }
         }
     }
-    init(_ name: String, _ format: AVAudioFormat) {
+    // Only opt in when consume finishes reading or copying PCM synchronously.
+    // Apple Speech retains AnalyzerInput buffers past the end of this call.
+    init(_ name: String, _ format: AVAudioFormat, reuseOutput: Bool = false) {
+        self.reuseOutput = reuseOutput
         self.name = name
         self.format = format
     }
@@ -76,7 +89,19 @@ class AudioFeed {
             converter = AVAudioConverter(from: buffer.format, to: format)
         }
         let count = ceil(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate)
-        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(count)+32) else { throw Issue(ui("音声形式を変換できません")) }
+        guard let converter else { throw Issue(ui("音声形式を変換できません")) }
+        let capacity = UInt32(count)+32
+        let out: AVAudioPCMBuffer
+        if let scratch, scratch.frameCapacity == capacity {
+            out = scratch
+            out.frameLength = 0
+        } else {
+            guard let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:capacity) else {
+                throw Issue(ui("音声形式を変換できません"))
+            }
+            out = buffer
+            if reuseOutput { scratch = out }
+        }
         var sent = false
         var error: NSError?
         converter.convert(to: out, error: &error) { _, status in
@@ -86,8 +111,8 @@ class AudioFeed {
             return buffer
         }
         if let error { throw error }
-        if let time { echo?.observe(out,mic:name == "マイク",time:time) }
-        measure(out)
+        let peak = time.flatMap { echo?.observe(out,mic:name == "マイク",time:$0) }
+        measure(out,peakHint:peak)
         if out.frameLength > 0 { try consume(out,time:time) }
     }
     // The level check uses this base class and never creates a speech analyzer.
@@ -292,7 +317,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate, CaptureSession 
                 feed = pipe
             } else {
                 guard let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1) else { throw Issue(ui("音量を確認できません")) }
-                feed = AudioFeed(name, format)
+                feed = AudioFeed(name, format, reuseOutput:true)
             }
             feed.echo = echo
             feed.meter = meter

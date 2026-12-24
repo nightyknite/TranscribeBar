@@ -8,7 +8,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 マイク、PC 音声、または両方を記録できます。収録中は半透明の字幕を表示し、終了後は Markdown、TXT、JSON、SRT に書き出せます。
 
-**v1.15.0** では会議議事録で、条件付きの発言と決定事項を区別し、日英の訂正や延期を反映できる表現を増やしました。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
+**v1.16.0** では音量メーターの重複更新を省き、Whisper収録中の音声変換に使うメモリを再利用します。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
 
 [プライバシー](PRIVACY.md) · [利用規約案](TERMS.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [セキュリティ報告](SECURITY.md)
 
@@ -37,7 +37,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 ```sh
 bash build.sh
-open build/1.15.0/TranscribeBar.app
+open build/1.16.0/TranscribeBar.app
 ```
 
 **初回起動前に旧版（TranscribeBar 0.4 以前、JotBaton）の収録とアプリを終了してください。** v0.5 以降は初回起動時に旧版の履歴を SQLite に移行します。その後は旧版での変更が反映されません。
@@ -292,6 +292,18 @@ Apple Intelligence が生成を停止した場合は、チャット欄の「質�
 - ソースからの通常ビルドは開発用のローカル署名です。再ビルド後は権限の再許可が必要になることがあります。会議サービス別の動作、長時間収録、翻訳品質は検証中です。
 
 ## 確認
+
+### v1.16.0 の音声処理テスト
+
+マイクとPC音声の2入力を模し、無音・一定音量・変動する音量を各10秒ずつ2回繰り返しました。v1.15.0と比較すると、音量メーターへの通知は1,198回から368回に減りました。バーの本数と読み上げ用のパーセント表示がともに変わらないときだけ通知を省きます。変換後の音声はサンプル数とチェックサムが一致しました。
+
+同じMacで各21回計測したテストのCPU時間の中央値は20.4ミリ秒から16.9ミリ秒になりました。60秒分の音声を待ち時間なしで処理した値です。モデル推論・画面描画は含みません。実際の会議でのバッテリー持続時間は未測定です。
+
+```sh
+mkdir -p build/cache
+swiftc -O -module-cache-path "$PWD/build/cache" Sources/Localization.swift Sources/{Capture,EchoFilter,Speakers,Notes}.swift Tests/AudioLoadCheck.swift -o build/audio-load
+build/audio-load
+```
 
 ### v1.14.0 の認識テスト
 

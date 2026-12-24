@@ -21,14 +21,18 @@ final class EchoFilter: @unchecked Sendable {
     @MainActor private var recent = [Phrase]()
 
     // ScreenCaptureKit's two streams can deliver different buffer sizes.
-    func observe(_ buffer: AVAudioPCMBuffer, mic: Bool, time: Double) {
-        guard time.isFinite, time >= 0, time < 1e9 else { return }
+    // Return the peak of this buffer only, excluding older samples in the
+    // same tick. The UI meter can reuse it without a second PCM scan.
+    @discardableResult
+    func observe(_ buffer: AVAudioPCMBuffer, mic: Bool, time: Double) -> Float? {
+        guard time.isFinite, time >= 0, time < 1e9 else { return nil }
         let scale = buffer.format.sampleRate / Double(Self.rate)
-        guard scale >= 1 else { return }
+        guard scale >= 1 else { return nil }
         let start = time * Double(Self.rate)
         let count = Int(buffer.frameLength)
         let floats = buffer.floatChannelData?[0]
         let ints = buffer.int16ChannelData?[0]
+        var maximum: Float = 0
         var index = 0
         lock.withLock {
             while index < count {
@@ -40,6 +44,7 @@ final class EchoFilter: @unchecked Sendable {
                 } else if let ints {
                     for i in index..<end { peak = max(peak,abs(Float(ints[i]))/32768) }
                 }
+                maximum = max(maximum,peak)
                 let slot = tick % Self.capacity
                 let old = mic ? micLevels[slot] : pcLevels[slot]
                 let level = Level(tick:tick,peak:old.tick == tick ? max(peak,old.peak) : peak)
@@ -47,6 +52,7 @@ final class EchoFilter: @unchecked Sendable {
                 index = end
             }
         }
+        return maximum
     }
 
     @MainActor func duplicate(mic: Bool, text: String, start: Double, end: Double) -> Bool {

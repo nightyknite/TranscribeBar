@@ -355,7 +355,7 @@ final class WhisperChannel: AudioFeed {
                 if !Task.isCancelled { await failed(error) }
             }
         }
-        super.init(output.name, fmt)
+        super.init(output.name, fmt, reuseOutput:true)
     }
     override func consume(_ buffer: AVAudioPCMBuffer, time: Double?) throws {
         guard backlog.reserve(Int(buffer.frameLength)) else {
