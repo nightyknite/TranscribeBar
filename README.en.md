@@ -6,7 +6,15 @@ Transcribe a conversation, call or video on your Mac without inviting a bot. Cho
 
 ![Choose a source, language and captions](docs/mini-en.png)
 
-Version 2.1.0 is a source-only release. See [build instructions below](#developer-build) and the [rights notice](LICENSE).
+[Build from source](#developer-build) · [First recording](#first-recording) · [Choose a model](#language-and-recognition) · [Export transcripts](#review-and-export)
+
+## What's new in v2.1.0
+
+- **Japanese transcripts** — In **Settings → Dictionary and speakers**, enable **Use English spellings in Japanese transcripts** and save. From the next recording or import, the app uses the words that follow a name to resolve phrases such as フィグまでデザイン → Figmaでデザイン.
+- **Background noise** — Whisper Small and Large v3 Turbo automatically filter out more clicks and steady tones surrounded by faint noise.
+- **Repeated text** — Within one recognition pass, both Whisper models drop consecutive identical text when the timestamps match or the second interval is nearly silent.
+
+Version 2.1.0 is available as source code only. See the [rights notice](LICENSE).
 
 ## First recording
 
@@ -32,7 +40,7 @@ The app follows your Mac’s preferred language. To override it, choose Transcri
 
 With the caption window open, both Whisper models try to generate previews at about 2.4 and 5.2 seconds of continuous speech. Allow extra time for recognition. Previews cost additional processing time and may be skipped when the Mac falls behind. Wording can change until a pause or the eight-second limit triggers final recognition. Only final text is saved, summarized or translated. Audio imports skip previews. Near a forced cut, Whisper also looks for pauses masked by faint low-frequency hum. It ignores silence and faint background noise around a steady tone when checking for changes in volume. Within one recognition pass, Whisper drops consecutive identical text if both timestamps match or the second interval is nearly silent. Repetitions with audible speech at distinct times are kept.
 
-For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT, フィグマ → Figma and ピー ディー エフ → PDF. Full-width letters and spaced abbreviations such as ＡＰＩ and P D F are supported. The following words help disambiguate phrases such as フィグまでデザイン → Figmaでデザイン. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
+For Japanese recordings and imports, turn on **Use English spellings in Japanese transcripts** in **Dictionary and speakers** and save. Both engines can then normalize selected names and abbreviations such as チャット GPT → ChatGPT, フィグマ → Figma and ピー ディー エフ → PDF. Full-width letters and spaced abbreviations such as ＡＰＩ and P D F are supported. Custom dictionary entries take priority. This option is off by default because everyday words such as ズーム can also match. It cannot restore missed speech.
 
 For Japanese speech in either **Whisper** model, enable both **Apply dictionary corrections** and **Use English spellings in Japanese transcripts**. Enter a correction such as ノーション → Notion. Starting with the next recording or import, Whisper uses up to four distinct replacement terms in dictionary order as on-device recognition hints. Each term must contain a Latin letter and use 2–32 ASCII characters in up to three words. If unrelated speech picks up these terms, turn off English spellings to keep only your custom post-transcription corrections.
 
