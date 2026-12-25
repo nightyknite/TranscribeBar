@@ -164,6 +164,27 @@ import AVFoundation
             return (Float(seed)/Float(UInt32.max)-0.5)*0.03
         }
         let padding = [Float](repeating:0,count:4731)
+        let floor = (0..<4731).map { Float(0.00018 * sin(Double($0)*0.2)) }
+        var faint = (0..<32000).map { Float(0.00045 * sin(Double($0))) }
+        faint[500] = 0.6
+        for signal in [floor+tone+floor, floor+noise+floor, faint] {
+            precondition(!WhisperDecoder.hasActivity(signal))
+            let rejected = try await decoder.recognize(signal)
+            precondition(rejected.isEmpty)
+        }
+        let reply = Utterance(text:"はい。",start:0,end:0.25)
+        let repeated = Utterance(text:reply.text,start:0.25,end:0.5)
+        let other = Utterance(text:"了解です。",start:0.5,end:0.75)
+        let voice = try fixture(clips[0].0)
+        let peak = voice.indices.max(by:{ abs(voice[$0]) < abs(voice[$1]) })!
+        let begin = min(max(0,peak-2000),voice.count-4000)
+        let brief = Array(voice[begin..<(begin+4000)])
+        precondition(WhisperDecoder.hasActivity(brief))
+        let filtered = WhisperDecoder.removingSilentRepeats([reply,reply,repeated,other],samples:brief+floor+padding)
+        precondition(filtered.map(\.text) == [reply.text,other.text] && filtered.last?.start == other.start)
+        let genuine = WhisperDecoder.removingSilentRepeats([reply,repeated],samples:brief+brief)
+        precondition(genuine.count == 2 && genuine.last?.start == repeated.start)
+        print("Noise floor, click, silent repeats and short voiced repeats OK")
         for steady in [tone,noise] {
             for padded in [steady+padding, padding+steady, padding+steady+padding] {
                 precondition(!WhisperDecoder.hasActivity(padded))

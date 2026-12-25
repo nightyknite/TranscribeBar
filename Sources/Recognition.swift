@@ -46,6 +46,13 @@ struct Glossary {
         ("API", ["A P I", "エー ピー アイ"]), ("AWS", ["A W S", "エー ダブリュー エス"]),
         ("S3", ["エス スリー"]), ("CSV", ["C S V", "シー エス ブイ"])
     ]
+    // Only resolve ambiguous kana and numbers when the following phrase
+    // supplies context. Leave identifiers, version numbers and counts alone.
+    private static let contextualTerms: [(name:String, pattern:String)] = [
+        ("Notionに", #"(?<![ァ-ヺーA-Za-z0-9_])ノーション2\h+(?=(?:議事録|技術録|メモ|資料|記録)を(?:残|保存|書|追加|共有|記録))"#),
+        ("Figma", #"(?<![ァ-ヺーA-Za-z0-9_])フィグま(?=で\h*(?:デザイン|画面設計|ワイヤーフレーム|プロトタイプ|UI設計))"#)
+    ]
+    private static let termNames = contextualTerms.map(\.name) + terms.map(\.name)
     private static let termPattern: NSRegularExpression = {
         let groups = terms.map { term in
             let alternatives = (term.variants + [term.name]).map { variant in
@@ -57,7 +64,8 @@ struct Glossary {
             }
             return "(" + alternatives.joined(separator:"|") + ")"
         }
-        return try! NSRegularExpression(pattern:groups.joined(separator:"|"),options:.caseInsensitive)
+        let contextual = contextualTerms.map { "(" + $0.pattern + ")" }
+        return try! NSRegularExpression(pattern:(contextual + groups).joined(separator:"|"),options:.caseInsensitive)
     }()
     init(_ rules: [Correction] = [], englishTerms:Bool = false) {
         self.englishTerms = englishTerms
@@ -99,8 +107,8 @@ struct Glossary {
             guard englishTerms, start < end else { return }
             let gap = NSRange(location:start,length:end-start)
             for match in Self.termPattern.matches(in:matching,options:.withTransparentBounds,range:gap).reversed() {
-                if let index = Self.terms.indices.first(where:{ match.range(at:$0+1).location != NSNotFound }) {
-                    output.replaceCharacters(in:match.range,with:Self.terms[index].name)
+                if let index = Self.termNames.indices.first(where:{ match.range(at:$0+1).location != NSNotFound }) {
+                    output.replaceCharacters(in:match.range,with:Self.termNames[index])
                 }
             }
         }

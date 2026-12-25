@@ -1,4 +1,4 @@
-# TranscribeBar v2.0.0 の第三者ソフトウェア
+# TranscribeBar v2.1.0 の第三者ソフトウェア
 
 ## アプリに含まれるもの
 

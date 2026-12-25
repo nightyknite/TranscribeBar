@@ -28,6 +28,15 @@ import Foundation
         precondition(mixed.apply("Java Scriptとtype script、グーグルドライブ") == "JavaScriptとTypeScript、Google Drive")
         precondition(Glossary([Correction(from:"フィグマ",to:"デザイン")],englishTerms:true).apply("フィグマ") == "デザイン")
         let widths = Glossary(englishTerms:true)
+        let ambiguous = "ノーション2 技術録を残して、フィグまでデザインを確認します。"
+        precondition(widths.apply(ambiguous) == "Notionに技術録を残して、Figmaでデザインを確認します。")
+        precondition(Glossary().apply(ambiguous) == ambiguous)
+        precondition(widths.apply("ノーション２　メモを保存し、フィグまで画面設計") == "Notionにメモを保存し、Figmaで画面設計")
+        precondition(widths.apply("ノーション2件とノーション2.0、ノーション2 資料を読む") == "Notion2件とNotion2.0、Notion2 資料を読む")
+        let untouched = "Notion2 議事録を残す、フィグまで、コンフィグまでデザインを戻す、フィグまでの距離"
+        precondition(widths.apply(untouched) == untouched)
+        let priority = Glossary([Correction(from:"ノーション2",to:"社内Wiki"), Correction(from:"フィグまで",to:"図まで")],englishTerms:true)
+        precondition(priority.apply(ambiguous) == "社内Wiki 技術録を残して、図までデザインを確認します。")
         let spellings = "ＡＰＩ、Ｐ Ｄ Ｆ、ＣＳＶ、Ａ Ｗ Ｓ、Ｇｉｔ Ｈｕｂ、Ｏｐｅｎ ＡＩ、チャット Ｇ Ｐ Ｔ、ｓ３、P D F、C S V、a p i、A W S"
         precondition(widths.apply(spellings) == "API、PDF、CSV、AWS、GitHub、OpenAI、ChatGPT、S3、PDF、CSV、API、AWS")
         precondition(Glossary().apply(spellings) == spellings)

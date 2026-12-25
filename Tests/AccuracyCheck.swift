@@ -35,20 +35,34 @@ import AVFoundation
         }
         let first = try trimmed("fourth"), second = try trimmed("fast")
         let products = [["Notion","Figma"],["GitHub","Slack"],["JavaScript","TypeScript"],["PDF","CSV"],["Google Drive","Google Meet"],["Docker","Python"]]
+        let references = [
+            "Notionに議事録を残して、Figmaでデザインを確認します。",
+            "GitHubでコードを確認し、Slackに結果を送ります。",
+            "JavaScriptからTypeScriptに移行します。",
+            "PDFとCSVを添付してください。",
+            "Google Driveに保存して、Google Meetで共有します。",
+            "DockerとPythonのバージョンを確認します。"
+        ].map(clean)
+        precondition(references.count == products.count)
         let glossary = Glossary(englishTerms:true)
         for engine in [SpeechEngine.whisper,.turbo] {
             let model = root.appending(path:engine == .turbo ? TurboModel.name : WhisperDecoder.modelName)
             if engine == .turbo && !TurboModel.available(at:model) { continue }
             let decoder = try await WhisperDecoder.load("ja-JP",engine:engine,model:model)
-            var hits = 0
+            var hits = 0, sentenceErrors = 0, characters = 0
             let cases = CommandLine.arguments.contains("--cached") ? Array(products.prefix(1)) : products
             for (i,terms) in cases.enumerated() {
                 let raw = try await decoder.recognize(read(i == 0 ? "mixed" : "product\(i)")).map(\.text).joined()
                 let text = glossary.apply(raw)
-                hits += terms.filter { matches($0,in:text) }.count
-                print("CHECK",engine.rawValue,i,raw,text)
+                let missed = terms.filter { !matches($0,in:text) }
+                hits += terms.count - missed.count
+                let distance = edits(references[i],clean(text))
+                sentenceErrors += distance
+                characters += references[i].count
+                print("CHECK",engine.rawValue,i,raw,text,"missed",missed,"edits",distance)
             }
             print("TOTAL",engine.rawValue,"products",hits,"/",cases.count*2)
+            print("TOTAL",engine.rawValue,"sentence edits",sentenceErrors,"/",characters)
             let tone = (0..<32000).map { Float(0.035 * sin(Double($0) * 2 * Double.pi * 440 / 16000)) }
             let zeros = [Float](repeating:0,count:4800)
             for signal in [zeros + tone, tone + zeros, zeros + tone + zeros] {

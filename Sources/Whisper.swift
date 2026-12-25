@@ -47,13 +47,12 @@ actor WhisperDecoder {
     // Require several changes in two 20 ms frames so a click isn't speech.
     static func hasActivity(_ samples: [Float]) -> Bool {
         guard samples.count >= 1600 else { return false }
-        // Digital padding around a steady tone must not count as modulation.
+        // Treat a faint noise floor like digital padding around a steady tone.
         // Only trim for analysis, never for decoding or timestamp calculation.
-        guard let first = samples.firstIndex(where: { $0 != 0 }),
-              let last = samples.lastIndex(where: { $0 != 0 }) else { return false }
+        guard let first = samples.firstIndex(where: { abs($0) > 0.00055 }),
+              let last = samples.lastIndex(where: { abs($0) > 0.00055 }) else { return false }
         let sustained = last - first + 1 >= 8000
         var activeFrames = 0
-        var aboveFloor = false
         // Constant tones and steady broadband noise can pass the click test.
         // Only reject sustained, nearly flat energy. Keep short replies.
         var low = Float.infinity
@@ -61,6 +60,8 @@ actor WhisperDecoder {
         for start in stride(from:first,to:last+1,by:320) {
             let end = min(start + 320, last+1)
             var changes = 0
+            // A single loud click must not qualify other, barely audible frames.
+            var aboveFloor = false
             for i in start..<end {
                 if abs(samples[i]) > 0.002 { aboveFloor = true }
                 if i >= start + 4 && abs(samples[i] - samples[i-4]) > 0.00055 {
@@ -68,14 +69,14 @@ actor WhisperDecoder {
                 }
                 if changes >= 8 && aboveFloor { break }
             }
-            if changes >= 8 { activeFrames += 1 }
+            if changes >= 8 && aboveFloor { activeFrames += 1 }
             if end-start == 320 && sustained {
                 var energy: Float = 0
                 for i in start..<end { energy += samples[i]*samples[i] }
                 low = min(low,energy)
                 high = max(high,energy)
             }
-            if activeFrames >= 2 && aboveFloor && (!sustained || high > 2*low) { return true }
+            if activeFrames >= 2 && (!sustained || high > 2*low) { return true }
         }
         return false
     }
@@ -120,7 +121,24 @@ actor WhisperDecoder {
             let text = String(cString: whisper_full_get_segment_text(context,i))
             parts += split(text, segment:i, start:start, end:end)
         }
-        return parts
+        return Self.removingSilentRepeats(parts, samples:samples)
+    }
+
+    // Limit comparisons to one decoder call. Never carry text across sources
+    // or chunks, and keep repetitions when the second interval contains speech.
+    nonisolated static func removingSilentRepeats(_ parts:[Utterance], samples:[Float]) -> [Utterance] {
+        guard parts.count > 1 else { return parts }
+        var kept = [Utterance]()
+        for part in parts {
+            if let prior = kept.last, part.text == prior.text {
+                if part.start == prior.start && part.end == prior.end { continue }
+                let start = max(0,Int(part.start * 16000))
+                let end = min(samples.count,Int((part.end * 16000).rounded(.up)))
+                if start < end, samples[start..<end].allSatisfy({ abs($0) <= 0.00055 }) { continue }
+            }
+            kept.append(part)
+        }
+        return kept
     }
 
     // Token pieces may end in the middle of a UTF-8 character. Use byte offsets
