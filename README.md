@@ -8,7 +8,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 マイク、PC 音声、または両方を記録できます。収録中は半透明の字幕を表示し、終了後は Markdown、TXT、JSON、SRT に書き出せます。
 
-**v1.19.0** では英字補正の対応表記を増やし、会議議事録の抜粋からあいさつや音声確認だけの発言を省くようにしました。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
+[v2.0.0 の変更点と動作条件](docs/RELEASE_NOTES_v2.0.0.md)をご確認ください。公開対象はソースコードのみです。独自部分の利用許諾は保留中です。[権利に関する通知](LICENSE)をご確認ください。署名・公証済みインストーラの配布手順は[配布ガイド](docs/RELEASE.md)にまとめています。
 
 [プライバシー](PRIVACY.md) · [利用規約案](TERMS.md) · [第三者ライセンス](THIRD_PARTY_NOTICES.md) · [セキュリティ報告](SECURITY.md)
 
@@ -37,7 +37,7 @@ TranscribeBar は、会議に Bot を入れずに Mac で文字起こしし、�
 
 ```sh
 bash build.sh
-open build/1.19.0/TranscribeBar.app
+open build/2.0.0/TranscribeBar.app
 ```
 
 **初回起動前に旧版（TranscribeBar 0.4 以前、JotBaton）の収録とアプリを終了してください。** v0.5 以降は初回起動時に旧版の履歴を SQLite に移行します。その後は旧版での変更が反映されません。

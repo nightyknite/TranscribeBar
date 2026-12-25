@@ -6,6 +6,8 @@ Transcribe a conversation, call or video on your Mac without inviting a bot. Cho
 
 ![Choose a source, language and captions](docs/mini-en.png)
 
+Version 2.0.0 is a source-only release. See [build instructions below](#developer-build) and the [rights notice](LICENSE).
+
 ## First recording
 
 1. Open TranscribeBar. The first-run guide lets you check permissions before recording. Get consent from everyone involved.
@@ -80,7 +82,7 @@ For authorized builds, install the macOS 26 SDK, Swift compiler and CMake. The f
 
 ```sh
 bash build.sh
-open build/1.19.0/TranscribeBar.app
+open build/2.0.0/TranscribeBar.app
 ```
 
 This creates a locally signed development build. The local DMG is not notarized for distribution.

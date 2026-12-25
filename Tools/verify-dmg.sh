@@ -21,7 +21,7 @@ hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$base.dmg"
 trap 'hdiutil detach "$mount"; rmdir "$mount" 2>/dev/null || true' EXIT
 app="$mount/TranscribeBar.app"
 [[ $(readlink "$mount/Applications") == /Applications ]]
-[[ $(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist") == "$version" ]]
+cmp "$root/Info.plist" "$app/Contents/Info.plist"
 [[ -s "$app/Contents/Resources/TranscribeBar.icns" ]]
 for document in ja.lproj/InfoPlist.strings en.lproj/{InfoPlist,Localizable}.strings LICENSE PRIVACY.md TERMS.md SECURITY.md THIRD_PARTY_NOTICES.md; do
     [[ -s "$app/Contents/Resources/$document" ]]
